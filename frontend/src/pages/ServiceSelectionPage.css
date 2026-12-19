@@ -1,0 +1,183 @@
+.service-page {
+  padding: clamp(2rem, 4vw, 3.25rem) 0 clamp(4.5rem, 7vw, 6.5rem);
+  min-height: calc(100vh - var(--nav-height) - 220px);
+  background: var(--gradient-hero);
+}
+
+.service-page__not-found {
+  padding: 4rem 0;
+}
+
+.service-page__back-btn {
+  margin-top: 2rem;
+}
+
+.service-page__breadcrumb {
+  margin-bottom: 1.75rem;
+}
+
+.service-page__back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-forest-800);
+  padding: 0.45rem 0.9rem;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.75);
+  border: 1px solid var(--border-subtle);
+  transition:
+    background-color var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.service-page__back-link:hover {
+  background-color: var(--color-white);
+  transform: translateX(-2px);
+}
+
+.service-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.65fr);
+  align-items: center;
+  gap: clamp(1.75rem, 4vw, 3rem);
+  padding: clamp(1.75rem, 3.5vw, 2.5rem);
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
+}
+
+.service-hero__note {
+  margin-top: 1.1rem;
+  display: inline-block;
+  padding: 0.55rem 0.95rem;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-sage-50);
+  border: 1px solid rgba(77, 112, 88, 0.2);
+  font-size: 0.87rem;
+  color: var(--color-forest-800);
+}
+
+.service-hero__thumb {
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  background-color: var(--color-sage-100);
+}
+
+.service-hero__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.service-options {
+  margin-top: clamp(2rem, 4vw, 2.75rem);
+}
+
+.service-options__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.25rem, 3vw, 2rem);
+}
+
+.service-option-card {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(1.65rem, 3vw, 2.25rem);
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition:
+    transform var(--transition-base),
+    box-shadow var(--transition-base),
+    border-color var(--transition-base);
+}
+
+.service-option-card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow-lg);
+  border-color: rgba(22, 51, 36, 0.22);
+}
+
+.service-option-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.35rem;
+}
+
+.service-option-card__icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-forest-900);
+  color: var(--color-cream-100);
+}
+
+.service-option-card__badge {
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.75rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-sage-50);
+  color: var(--color-sage-600);
+  border: 1px solid rgba(77, 112, 88, 0.18);
+}
+
+.service-option-card__title {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 500;
+  color: var(--color-forest-950);
+}
+
+.service-option-card__summary {
+  margin-top: 0.65rem;
+  font-size: 0.96rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.service-option-card__list {
+  margin-top: 1.4rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  gap: 0.65rem;
+}
+
+.service-option-card__list li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.93rem;
+  color: var(--color-forest-900);
+}
+
+.service-option-card__footer {
+  margin-top: auto;
+  padding-top: 1.75rem;
+}
+
+.service-option-card__btn {
+  width: 100%;
+  justify-content: space-between;
+}
+
+@media (max-width: 860px) {
+  .service-hero,
+  .service-options__grid {
+    grid-template-columns: 1fr;
+  }
+}

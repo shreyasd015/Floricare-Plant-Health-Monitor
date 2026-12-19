@@ -1,0 +1,18 @@
+{
+  "model_file": "floricare_model.keras",
+  "framework": "keras",
+  "input_size": [224, 224],
+  "color_mode": "RGB",
+  "normalization": "rescale_0_1",
+  "confidence_threshold": 0.6,
+  "supports_flower_identification": false,
+  "class_labels": [
+    { "flower": "Rose", "disease": "Black Spot" },
+    { "flower": "Rose", "disease": "Downy Mildew" },
+    { "flower": "Rose", "disease": "Healthy" },
+    { "flower": "Rose", "disease": "Powdery Mildew" },
+    { "flower": "Gerbera", "disease": "Botrytis Blight" },
+    { "flower": "Gerbera", "disease": "Healthy" },
+    { "flower": "Gerbera", "disease": "Powdery Mildew" }
+  ]
+}

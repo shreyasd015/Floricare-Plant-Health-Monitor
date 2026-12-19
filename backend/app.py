@@ -1,0 +1,1081 @@
+"""FloriCare Flask Backend API for AI-based Plant Disease Detection."""
+
+from __future__ import annotations
+
+import logging
+import os
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+from werkzeug.exceptions import RequestEntityTooLarge
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from ai_models.image_processor import (  # noqa: E402
+    ImageValidationError,
+    validate_and_load_rgb,
+)
+from ai_models.predictor import (  # noqa: E402
+    ModelInferenceError,
+    ModelNotLoadedError,
+    PlantDiseasePredictor,
+)
+from backend.services.ai_vision import (  # noqa: E402
+    GeminiVisionService,
+    PlantVisionAssessment,
+    VisionInvalidRequestError,
+    VisionNetworkError,
+    VisionNotConfiguredError,
+    VisionRateLimitError,
+    VisionServiceError,
+    VisionTimeoutError,
+    VisionUnavailableError,
+)
+from backend.services.chat_ai import FloriCareChatService  # noqa: E402
+from backend.services.chat_db import ChatDatabase, ChatDatabaseError  # noqa: E402
+from backend.services.disease_catalog import DiseaseCatalog  # noqa: E402
+
+MAX_CHAT_MESSAGE_CHARS = 2000
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+
+logger = logging.getLogger("floricare.api")
+
+PRELIMINARY_DISCLAIMER = (
+    "Preliminary AI visual assessment powered by Google Gemini Vision. "
+    "Treatment and prevention guidance are sourced from verified agricultural "
+    "pathology references. Always follow registered product labels and confirm "
+    "severe outbreaks with a local agricultural extension specialist."
+)
+
+
+def _flatten_treatment(treatment: dict[str, Any]) -> list[str]:
+    ordered_keys = [
+        "immediate_actions",
+        "infected_parts_management",
+        "cultural_practices",
+        "biological_options",
+        "chemical_options",
+        "application_instructions",
+        "precautions",
+    ]
+    steps: list[str] = []
+    for key in ordered_keys:
+        items = treatment.get(key) or []
+        steps.extend(items)
+    return steps
+
+
+def _flatten_prevention(prevention: dict[str, str]) -> list[str]:
+    ordered_keys = [
+        "watering_practices",
+        "soil_management",
+        "plant_spacing",
+        "sunlight_and_ventilation",
+        "hygiene_and_sanitation",
+        "regular_inspection",
+        "preventive_practices",
+    ]
+    return [prevention[key] for key in ordered_keys if prevention.get(key)]
+
+
+def _build_disease_payload(
+    flower_name: str,
+    disease: dict[str, Any],
+    confidence: float | None = None,
+    flower_identified_by_model: bool = False,
+    model_severity: str | None = None,
+    image_metadata: dict[str, Any] | None = None,
+    ai_observations: dict[str, Any] | None = None,
+    preliminary_disclaimer: str | None = None,
+    detection_source: str | None = None,
+) -> dict[str, Any]:
+    is_healthy = (disease.get("category") or "").lower() == "healthy"
+    treatment_details = disease.get("treatment", {})
+    prevention_details = disease.get("prevention", {})
+
+    if model_severity and model_severity != "Uncertain":
+        severity_value = model_severity
+        severity_source = (
+            "gemini_vision_preliminary" if ai_observations else "model"
+        )
+    else:
+        severity_value = disease.get("severity_level") or disease.get("severity", "Moderate")
+        severity_source = "knowledge_base"
+
+    return {
+        "success": True,
+        "flower": flower_name,
+        "flower_identified_by_model": flower_identified_by_model,
+        "disease": disease["name"],
+        "scientific_name": disease.get("scientific_name"),
+        "category": disease.get("category"),
+        "is_healthy": is_healthy,
+        "confidence": confidence,
+        "detection_status": (
+            "Healthy Plant Tissue" if is_healthy else "Disease Detected"
+        ),
+        "detection_source": detection_source,
+        "preliminary_disclaimer": preliminary_disclaimer,
+        "ai_observations": ai_observations,
+        "description": disease.get("description", ""),
+        "overview_details": disease.get("overview", {}),
+        "symptoms": disease.get("symptoms", []),
+        "causes": disease.get("causes", []),
+        "treatment": _flatten_treatment(treatment_details),
+        "treatment_details": treatment_details,
+        "prevention": _flatten_prevention(prevention_details),
+        "prevention_details": prevention_details,
+        "severity": severity_value,
+        "severity_label": disease.get("severity", severity_value),
+        "severity_source": severity_source,
+        "severity_explanation": disease.get("severity_explanation", ""),
+        "additional_info": disease.get("additional_info", {}),
+        "references": disease.get("references", []),
+        "image_metadata": image_metadata,
+    }
+
+
+def _validate_upload_request(active_catalog: DiseaseCatalog):
+    """Validate flower parameter and uploaded image, returning (flower_name, ProcessedImage)."""
+    flower_raw = (request.form.get("flower") or "").strip()
+    if not flower_raw:
+        raise ImageValidationError(
+            "UNSUPPORTED_FLOWER",
+            "Please select either Rose or Gerbera before analyzing an image.",
+        )
+
+    flower_meta = active_catalog.get_flower_metadata(flower_raw)
+    if not flower_meta:
+        raise ImageValidationError(
+            "UNSUPPORTED_FLOWER",
+            f"'{flower_raw}' is not currently supported. Please select Rose or Gerbera.",
+        )
+
+    if "image" not in request.files:
+        raise ImageValidationError(
+            "NO_IMAGE",
+            "Please upload a plant or leaf image before running analysis.",
+        )
+
+    processed = validate_and_load_rgb(request.files["image"])
+    return flower_meta["flower_name"], processed
+
+
+def _handle_gemini_prediction(
+    active_vision: GeminiVisionService,
+    active_catalog: DiseaseCatalog,
+    selected_flower: str,
+    processed,
+    request_start: float,
+):
+    catalog_entries = active_catalog.list_diseases(selected_flower) or []
+    catalog_names = [entry["name"] for entry in catalog_entries]
+
+    try:
+        assessment: PlantVisionAssessment = active_vision.analyze_plant_image(
+            pil_image=processed.image,
+            selected_flower=selected_flower,
+            catalog_disease_names=catalog_names,
+            request_start=request_start,
+        )
+    except VisionNotConfiguredError as exc:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "MODEL_NOT_LOADED",
+                    "image_validated": True,
+                    "image": processed.to_metadata(),
+                    "message": str(exc),
+                }
+            ),
+            503,
+        )
+    except VisionRateLimitError as exc:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "RATE_LIMITED",
+                    "message": str(exc),
+                }
+            ),
+            429,
+        )
+    except VisionUnavailableError as exc:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "AI_UNAVAILABLE",
+                    "message": str(exc),
+                }
+            ),
+            503,
+        )
+    except VisionTimeoutError as exc:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "AI_TIMEOUT",
+                    "message": str(exc),
+                }
+            ),
+            504,
+        )
+    except VisionServiceError as exc:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "AI_SERVICE_ERROR",
+                    "message": str(exc),
+                }
+            ),
+            502,
+        )
+
+    if not assessment.is_plant:
+        note = f" ({assessment.image_quality_note})" if assessment.image_quality_note else ""
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "NON_PLANT_IMAGE",
+                    "message": (
+                        "The uploaded image does not appear to show a plant, leaf, or flower"
+                        f"{note}. Please upload a clear plant photograph."
+                    ),
+                }
+            ),
+            422,
+        )
+
+    if not assessment.matches_selected_flower:
+        detected = assessment.detected_flower
+        if detected in {"Rose", "Gerbera"}:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "FLOWER_MISMATCH",
+                        "detected_flower": detected,
+                        "selected_flower": selected_flower,
+                        "message": (
+                            f"The uploaded image appears to be {detected}, but you are "
+                            f"currently in the {selected_flower} module. Switch to {detected} "
+                            f"or upload a {selected_flower} photograph."
+                        ),
+                    }
+                ),
+                422,
+            )
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "UNSUPPORTED_FLOWER",
+                    "message": (
+                        "The uploaded image does not appear to match Rose or Gerbera. "
+                        "FloriCare currently supports Rose and Gerbera cultivation."
+                    ),
+                }
+            ),
+            422,
+        )
+
+    normalized_name = assessment.disease_name.strip()
+    if not assessment.is_clear_enough or normalized_name.lower() == "uncertain":
+        quality_detail = (
+            f" ({assessment.image_quality_note})" if assessment.image_quality_note else ""
+        )
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "uncertain": True,
+                    "error_code": "LOW_CONFIDENCE",
+                    "flower": selected_flower,
+                    "message": (
+                        "Unable to confidently identify the disease. "
+                        f"Please upload a clearer image.{quality_detail}"
+                    ),
+                }
+            ),
+            200,
+        )
+
+    matched = active_catalog.get_disease(normalized_name, flower_name=selected_flower)
+    ai_observations = {
+        "observed_symptoms": assessment.observed_symptoms,
+        "possible_causes": assessment.possible_causes,
+        "preliminary_severity": assessment.preliminary_severity,
+        "visual_reasoning": assessment.visual_reasoning,
+        "detected_flower": assessment.detected_flower,
+    }
+
+    if not matched:
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "MISSING_DISEASE_INFO",
+                    "flower": selected_flower,
+                    "predicted_disease": normalized_name,
+                    "ai_observations": ai_observations,
+                    "preliminary_disclaimer": PRELIMINARY_DISCLAIMER,
+                    "message": (
+                        f"Gemini Vision noted '{normalized_name}', which does not match a "
+                        f"verified {selected_flower} profile in FloriCare's database. "
+                        "Consult a local agricultural extension officer for confirmation."
+                    ),
+                }
+            ),
+            422,
+        )
+
+    flower_name, disease_entry = matched
+    payload = _build_disease_payload(
+        flower_name=flower_name,
+        disease=disease_entry,
+        confidence=None,
+        flower_identified_by_model=assessment.detected_flower in {"Rose", "Gerbera"},
+        model_severity=assessment.preliminary_severity,
+        image_metadata=processed.to_metadata(),
+        ai_observations=ai_observations,
+        preliminary_disclaimer=PRELIMINARY_DISCLAIMER,
+        detection_source=f"Google Gemini Vision ({active_vision.model_name})",
+    )
+    return jsonify(payload)
+
+
+def _map_vision_error(exc: Exception, *, chat_mode: bool = False):
+    """Map Gemini SDK / network exceptions into clean HTTP status + JSON error."""
+    if isinstance(exc, VisionNotConfiguredError):
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "missing_key" if chat_mode else "MODEL_NOT_LOADED",
+                    "error_category": "missing_key",
+                    "message": str(exc),
+                }
+            ),
+            503,
+        )
+    if isinstance(exc, VisionRateLimitError):
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "rate_limited" if chat_mode else "RATE_LIMITED",
+                    "error_category": "rate_limited",
+                    "message": str(exc),
+                }
+            ),
+            429,
+        )
+    if isinstance(exc, VisionUnavailableError):
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "ai_unavailable" if chat_mode else "AI_UNAVAILABLE",
+                    "error_category": "ai_unavailable",
+                    "message": str(exc),
+                }
+            ),
+            503,
+        )
+    if isinstance(exc, VisionTimeoutError):
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "timeout" if chat_mode else "AI_TIMEOUT",
+                    "error_category": "timeout",
+                    "message": str(exc),
+                }
+            ),
+            504,
+        )
+    if isinstance(exc, VisionInvalidRequestError):
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "invalid_request",
+                    "error_category": "invalid_request",
+                    "message": str(exc),
+                }
+            ),
+            400,
+        )
+    if isinstance(exc, VisionNetworkError):
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "network_error",
+                    "error_category": "network_error",
+                    "message": str(exc),
+                }
+            ),
+            502,
+        )
+    return (
+        jsonify(
+            {
+                "success": False,
+                "error_code": "ai_service_error" if chat_mode else "AI_SERVICE_ERROR",
+                "error_category": "ai_service_error",
+                "message": str(exc),
+            }
+        ),
+        502,
+    )
+
+
+def create_app(
+    predictor: PlantDiseasePredictor | None = None,
+    catalog: DiseaseCatalog | None = None,
+    vision_service: GeminiVisionService | None = None,
+    chat_db: ChatDatabase | None = None,
+    chat_service: FloriCareChatService | None = None,
+) -> Flask:
+    load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
+
+    app = Flask(__name__)
+    max_upload_mb = int(os.getenv("FLORICARE_MAX_UPLOAD_MB", "10"))
+    app.config["MAX_CONTENT_LENGTH"] = max_upload_mb * 1024 * 1024
+
+    origins_raw = os.getenv(
+        "FLORICARE_ALLOWED_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
+    allowed_origins = [o.strip() for o in origins_raw.split(",") if o.strip()]
+    CORS(app, resources={r"/api/*": {"origins": allowed_origins}})
+
+    model_dir_env = os.getenv("FLORICARE_MODEL_DIR")
+    active_predictor = predictor or PlantDiseasePredictor(
+        model_dir=model_dir_env if model_dir_env else None
+    )
+    if not active_predictor.is_ready:
+        active_predictor.load()
+
+    active_vision = vision_service or GeminiVisionService()
+    active_catalog = catalog or DiseaseCatalog()
+    active_chat_db = chat_db or ChatDatabase()
+    active_chat_ai = chat_service or FloriCareChatService(catalog=active_catalog)
+
+    def _active_model_status() -> dict[str, Any]:
+        if active_vision.is_configured:
+            return active_vision.status()
+        if active_predictor.is_ready:
+            return active_predictor.status()
+        return active_vision.status()
+
+    @app.errorhandler(RequestEntityTooLarge)
+    def handle_file_too_large(_err):
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "FILE_TOO_LARGE",
+                    "message": (
+                        f"The uploaded image exceeds the {max_upload_mb} MB size limit. "
+                        "Please upload a smaller image."
+                    ),
+                }
+            ),
+            413,
+        )
+
+    @app.get("/api/health")
+    def health():
+        return jsonify(
+            {
+                "success": True,
+                "service": "FloriCare Disease Detection API",
+                "supported_flowers": ["Rose", "Gerbera"],
+                "max_upload_mb": max_upload_mb,
+                "model": _active_model_status(),
+            }
+        )
+
+    @app.get("/api/disease/list/<flower_name>")
+    def list_diseases(flower_name: str):
+        diseases = active_catalog.list_diseases(flower_name)
+        if diseases is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "UNSUPPORTED_FLOWER",
+                        "message": (
+                            f"'{flower_name}' is not supported. FloriCare currently "
+                            "supports Rose and Gerbera."
+                        ),
+                    }
+                ),
+                404,
+            )
+
+        flower_meta = active_catalog.get_flower_metadata(flower_name)
+        return jsonify(
+            {
+                "success": True,
+                "flower": flower_meta["flower_name"],
+                "scientific_name": flower_meta["scientific_name"],
+                "count": len(diseases),
+                "diseases": [
+                    {
+                        "id": d["id"],
+                        "name": d["name"],
+                        "scientific_name": d.get("scientific_name"),
+                        "category": d.get("category"),
+                        "severity": d.get("severity"),
+                        "description": d.get("description"),
+                    }
+                    for d in diseases
+                ],
+            }
+        )
+
+    @app.get("/api/disease/info/<path:disease_name>")
+    def get_disease_info(disease_name: str):
+        flower_query = request.args.get("flower")
+        if flower_query and not active_catalog.get_flower_metadata(flower_query):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "UNSUPPORTED_FLOWER",
+                        "message": (
+                            f"'{flower_query}' is not supported. Please choose Rose or Gerbera."
+                        ),
+                    }
+                ),
+                400,
+            )
+
+        matched = active_catalog.get_disease(disease_name, flower_name=flower_query)
+        if not matched:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "MISSING_DISEASE_INFO",
+                        "message": (
+                            f"No disease profile found for '{disease_name}'."
+                        ),
+                    }
+                ),
+                404,
+            )
+
+        flower_name, disease_entry = matched
+        payload = _build_disease_payload(
+            flower_name=flower_name,
+            disease=disease_entry,
+            confidence=None,
+            flower_identified_by_model=False,
+        )
+        return jsonify(payload)
+
+    @app.post("/api/disease/validate")
+    def validate_image_upload():
+        """Validate and normalize an uploaded image without invoking AI inference."""
+        try:
+            selected_flower, processed = _validate_upload_request(active_catalog)
+        except ImageValidationError as err:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": err.code,
+                        "message": err.message,
+                    }
+                ),
+                400,
+            )
+
+        return jsonify(
+            {
+                "success": True,
+                "flower": selected_flower,
+                "model_ready": active_vision.is_configured or active_predictor.is_ready,
+                "image": processed.to_metadata(),
+            }
+        )
+
+    @app.post("/api/disease/predict")
+    def predict_disease():
+        request_start = time.perf_counter()
+        flower_label = (request.form.get("flower") or "").strip() or "unspecified"
+        logger.info("[+0.00s] Upload received (flower=%s)", flower_label)
+
+        try:
+            selected_flower, processed = _validate_upload_request(active_catalog)
+        except ImageValidationError as err:
+            logger.info(
+                "[+%.2fs] Upload validation rejected (%s)",
+                time.perf_counter() - request_start,
+                err.code,
+            )
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": err.code,
+                        "message": err.message,
+                    }
+                ),
+                400,
+            )
+
+        logger.info(
+            "[+%.2fs] Image validated (%s %dx%d, %.1f KB)",
+            time.perf_counter() - request_start,
+            processed.original_format,
+            processed.width,
+            processed.height,
+            processed.size_bytes / 1024.0,
+        )
+
+        if active_vision.is_configured:
+            return _handle_gemini_prediction(
+                active_vision=active_vision,
+                active_catalog=active_catalog,
+                selected_flower=selected_flower,
+                processed=processed,
+                request_start=request_start,
+            )
+
+        rgb_image = processed.image
+
+        try:
+            prediction = active_predictor.predict(rgb_image, flower=selected_flower)
+        except ModelNotLoadedError as exc:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "MODEL_NOT_LOADED",
+                        "image_validated": True,
+                        "image": processed.to_metadata(),
+                        "message": (
+                            "Image validated successfully, but AI prediction is inactive. "
+                            "Add GEMINI_API_KEY to backend/.env (or model weights in ai_models/) "
+                            "and restart the backend."
+                        ),
+                        "details": str(exc),
+                    }
+                ),
+                503,
+            )
+        except ModelInferenceError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "MODEL_INFERENCE_ERROR",
+                        "message": (
+                            "The AI model encountered an issue while processing this image. "
+                            "Please try again with a clear photograph."
+                        ),
+                    }
+                ),
+                500,
+            )
+
+        # Only enforce flower mismatch if the plugged-in model genuinely supports flower identification
+        if prediction.supports_flower_identification and prediction.detected_flower:
+            detected_meta = active_catalog.get_flower_metadata(prediction.detected_flower)
+            if not detected_meta:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "UNSUPPORTED_FLOWER",
+                            "message": (
+                                f"The uploaded image appears to be '{prediction.detected_flower}', "
+                                "which is not supported. FloriCare currently supports Rose and Gerbera."
+                            ),
+                        }
+                    ),
+                    422,
+                )
+            if detected_meta["flower_name"].lower() != selected_flower.lower():
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "FLOWER_MISMATCH",
+                            "detected_flower": detected_meta["flower_name"],
+                            "selected_flower": selected_flower,
+                            "confidence": prediction.confidence,
+                            "message": (
+                                f"The uploaded photo was identified as {detected_meta['flower_name']}, "
+                                f"but you are currently in the {selected_flower} module. "
+                                f"Switch to {detected_meta['flower_name']} or upload a {selected_flower} image."
+                            ),
+                        }
+                    ),
+                    422,
+                )
+
+        # Confidence threshold check
+        if (
+            prediction.confidence is not None
+            and prediction.confidence < active_predictor.confidence_threshold
+        ):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "uncertain": True,
+                        "error_code": "LOW_CONFIDENCE",
+                        "flower": selected_flower,
+                        "confidence": prediction.confidence,
+                        "confidence_threshold": active_predictor.confidence_threshold,
+                        "message": (
+                            "Unable to confidently identify the disease. "
+                            "Please upload a clearer image."
+                        ),
+                    }
+                ),
+                200,
+            )
+
+        matched = active_catalog.get_disease(
+            prediction.disease, flower_name=selected_flower
+        )
+        if not matched:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "MISSING_DISEASE_INFO",
+                        "flower": selected_flower,
+                        "predicted_disease": prediction.disease,
+                        "confidence": prediction.confidence,
+                        "message": (
+                            f"The AI model returned '{prediction.disease}', which does not have "
+                            f"a matching {selected_flower} pathology profile in the database yet."
+                        ),
+                    }
+                ),
+                422,
+            )
+
+        flower_name, disease_entry = matched
+        payload = _build_disease_payload(
+            flower_name=flower_name,
+            disease=disease_entry,
+            confidence=prediction.confidence,
+            flower_identified_by_model=bool(
+                prediction.supports_flower_identification and prediction.detected_flower
+            ),
+            model_severity=prediction.severity,
+            image_metadata=processed.to_metadata(),
+        )
+        return jsonify(payload)
+
+    @app.get("/api/chat/sessions")
+    def list_chat_sessions():
+        query = (request.args.get("q") or "").strip() or None
+        flower_filter = (request.args.get("flower") or "").strip() or None
+        if flower_filter:
+            meta = active_catalog.get_flower_metadata(flower_filter)
+            if not meta:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "UNSUPPORTED_FLOWER",
+                            "message": (
+                                f"'{flower_filter}' is not supported. Use Rose or Gerbera."
+                            ),
+                        }
+                    ),
+                    400,
+                )
+            flower_filter = meta["flower_name"]
+
+        try:
+            sessions = active_chat_db.list_sessions(
+                query=query, flower=flower_filter
+            )
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to load chat history right now.",
+                    }
+                ),
+                500,
+            )
+
+        return jsonify({"success": True, "count": len(sessions), "sessions": sessions})
+
+    @app.get("/api/chat/sessions/<session_id>")
+    def get_chat_session(session_id: str):
+        try:
+            session = active_chat_db.get_session(session_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to load the requested chat conversation.",
+                    }
+                ),
+                500,
+            )
+
+        if session is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "SESSION_NOT_FOUND",
+                        "message": "Chat session not found.",
+                    }
+                ),
+                404,
+            )
+
+        return jsonify({"success": True, "session": session})
+
+    @app.delete("/api/chat/sessions/<session_id>")
+    def delete_chat_session(session_id: str):
+        try:
+            deleted = active_chat_db.delete_session(session_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to delete this chat conversation.",
+                    }
+                ),
+                500,
+            )
+
+        if not deleted:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "SESSION_NOT_FOUND",
+                        "message": "Chat session not found.",
+                    }
+                ),
+                404,
+            )
+
+        return jsonify(
+            {"success": True, "deleted": True, "session_id": session_id}
+        )
+
+    @app.post("/api/chat/message")
+    def send_chat_message():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_JSON",
+                        "message": "Request body must be valid JSON.",
+                    }
+                ),
+                400,
+            )
+
+        raw_message = payload.get("message")
+        if not isinstance(raw_message, str) or not raw_message.strip():
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_MESSAGE",
+                        "message": "Please enter a non-empty question before sending.",
+                    }
+                ),
+                400,
+            )
+
+        user_message = raw_message.strip()
+        if len(user_message) > MAX_CHAT_MESSAGE_CHARS:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "MESSAGE_TOO_LONG",
+                        "message": (
+                            f"Message exceeds the {MAX_CHAT_MESSAGE_CHARS}-character limit."
+                        ),
+                    }
+                ),
+                400,
+            )
+
+        session_id = payload.get("session_id")
+        existing_session: dict[str, Any] | None = None
+
+        try:
+            if session_id:
+                existing_session = active_chat_db.get_session(str(session_id).strip())
+                if existing_session is None:
+                    return (
+                        jsonify(
+                            {
+                                "success": False,
+                                "error_code": "SESSION_NOT_FOUND",
+                                "message": "Selected chat session was not found.",
+                            }
+                        ),
+                        404,
+                    )
+                flower_name = existing_session["flower"]
+                disease_name = existing_session["disease_name"]
+                detection_context = existing_session.get("detection_context") or {}
+                history_messages = existing_session.get("messages") or []
+            else:
+                flower_raw = str(payload.get("flower") or "").strip()
+                flower_meta = (
+                    active_catalog.get_flower_metadata(flower_raw)
+                    if flower_raw
+                    else None
+                )
+                if not flower_meta:
+                    return (
+                        jsonify(
+                            {
+                                "success": False,
+                                "error_code": "UNSUPPORTED_FLOWER",
+                                "message": (
+                                    "Please provide a valid flower ('Rose' or 'Gerbera') for the chat context."
+                                ),
+                            }
+                        ),
+                        400,
+                    )
+                flower_name = flower_meta["flower_name"]
+                disease_name = str(payload.get("disease_name") or "").strip()
+                if not disease_name:
+                    return (
+                        jsonify(
+                            {
+                                "success": False,
+                                "error_code": "MISSING_DISEASE_CONTEXT",
+                                "message": "A detected disease name is required to start FloriCare AI chat.",
+                            }
+                        ),
+                        400,
+                    )
+                raw_ctx = payload.get("detection_context")
+                detection_context = raw_ctx if isinstance(raw_ctx, dict) else {}
+                history_messages = []
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to read chat context from the database.",
+                    }
+                ),
+                500,
+            )
+
+        try:
+            reply_text = active_chat_ai.generate_reply(
+                flower=flower_name,
+                disease_name=disease_name,
+                detection_context=detection_context,
+                history_messages=history_messages,
+                user_message=user_message,
+            )
+        except (
+            VisionNotConfiguredError,
+            VisionRateLimitError,
+            VisionUnavailableError,
+            VisionTimeoutError,
+            VisionInvalidRequestError,
+            VisionNetworkError,
+            VisionServiceError,
+        ) as exc:
+            return _map_vision_error(exc, chat_mode=True)
+
+        try:
+            if existing_session is None:
+                created_session = active_chat_db.create_session(
+                    flower=flower_name,
+                    disease_name=disease_name,
+                    detection_context=detection_context,
+                )
+                target_session_id = created_session["id"]
+                session_title = created_session["title"]
+            else:
+                target_session_id = existing_session["id"]
+                session_title = existing_session["title"]
+
+            active_chat_db.add_message(target_session_id, "user", user_message)
+            assistant_row = active_chat_db.add_message(
+                target_session_id, "assistant", reply_text
+            )
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Generated reply, but failed to save conversation history.",
+                    }
+                ),
+                500,
+            )
+
+        return jsonify(
+            {
+                "success": True,
+                "session_id": target_session_id,
+                "title": session_title,
+                "flower": flower_name,
+                "disease_name": disease_name,
+                "reply": reply_text,
+                "created_at": assistant_row["created_at"],
+            }
+        )
+
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    host = os.getenv("FLORICARE_HOST", "127.0.0.1")
+    port = int(os.getenv("FLORICARE_PORT", "5000"))
+    debug = os.getenv("FLASK_ENV", "development") == "development"
+    app.run(host=host, port=port, debug=debug)

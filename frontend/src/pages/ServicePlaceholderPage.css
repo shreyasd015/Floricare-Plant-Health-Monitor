@@ -1,0 +1,59 @@
+.placeholder-page {
+  padding: clamp(2.5rem, 5vw, 4rem) 0 clamp(4.5rem, 7vw, 6.5rem);
+  min-height: calc(100vh - var(--nav-height) - 220px);
+  background: var(--gradient-hero);
+}
+
+.placeholder-page__nav {
+  margin-bottom: 1.75rem;
+}
+
+.placeholder-card {
+  max-width: 720px;
+  padding: clamp(2rem, 4vw, 3rem);
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-md);
+}
+
+.placeholder-card__scope {
+  margin-top: 2rem;
+  padding: 1.4rem 1.5rem;
+  border-radius: var(--radius-md);
+  background-color: var(--color-sage-50);
+  border: 1px solid rgba(77, 112, 88, 0.16);
+}
+
+.placeholder-card__scope h2 {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-sage-600);
+  margin-bottom: 0.9rem;
+}
+
+.placeholder-card__scope ul {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.placeholder-card__scope li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.96rem;
+  color: var(--color-forest-900);
+}
+
+.placeholder-card__actions {
+  margin-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.placeholder-card__cta {
+  margin-top: 1.5rem;
+}

@@ -1,0 +1,1113 @@
+{
+  "metadata": {
+    "version": "1.0.0",
+    "last_updated": "2026-12-19",
+    "disclaimer": "Advisory guidance is compiled from university extension and ICAR plant pathology publications. Always follow registered product labels and consult local agricultural extension officers before applying chemical treatments."
+  },
+  "flowers": {
+    "rose": {
+      "flower_name": "Rose",
+      "scientific_name": "Rosa × hybrida",
+      "diseases": [
+        {
+          "id": "rose-black-spot",
+          "name": "Black Spot",
+          "aliases": [
+            "rose black spot",
+            "black_spot",
+            "blackspot",
+            "diplocarpon rosae"
+          ],
+          "scientific_name": "Diplocarpon rosae",
+          "category": "Fungal",
+          "severity": "Moderate to High",
+          "severity_level": "High",
+          "severity_explanation": "Black spot can rapidly defoliate susceptible rose plants during wet weather, weakening canes, reducing bloom count, and increasing winter dieback risk if left unmanaged.",
+          "description": "Black spot is a widespread fungal foliage disease of roses that forms characteristic black circular spots with fringed margins and leads to premature yellowing and leaf drop.",
+          "overview": {
+            "what_is_it": "A foliar fungal disease caused by the ascomycete fungus Diplocarpon rosae that weakens rose bushes through progressive leaf loss.",
+            "causal_agent": "Diplocarpon rosae (fungal pathogen overwintering on fallen leaves and infected cane lesions).",
+            "affected_parts": [
+              "Leaves (especially older lower foliage first)",
+              "Petioles",
+              "Young green canes (less common lesions)"
+            ],
+            "spread_mechanism": "Spores spread mainly via splashing rain, overhead irrigation water, and contaminated pruning tools. Free moisture on the leaf surface for several hours is required for spore germination."
+          },
+          "causes": [
+            "Prolonged leaf wetness from overhead watering or frequent rain",
+            "Dense plant canopies with poor airflow and slow drying",
+            "Overwintered fungal spores on fallen leaf litter and infected canes",
+            "Cultivation of susceptible rose varieties in humid climates"
+          ],
+          "symptoms": [
+            "Circular black or dark-brown spots on upper leaf surfaces with feathery or fringed margins",
+            "Bright yellow halos developing around black spots",
+            "Progressive yellowing of entire leaflets followed by premature defoliation",
+            "Raised reddish-purple to dark lesions on young green canes in severe infections"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Pick off infected leaves from the plant and collect all fallen leaves from the soil or bed surface immediately.",
+              "Stop overhead watering and switch to drip or base-level irrigation.",
+              "Inspect nearby rose bushes for early spotting on lower shaded leaves."
+            ],
+            "infected_parts_management": [
+              "Prune out heavily spotted leaves and canes showing dark lesions using clean secateurs.",
+              "Bag and discard infected debris away from the field or greenhouse—do not place infected rose leaves in home compost piles.",
+              "Sanitize pruning blades between plants with isopropyl alcohol or a disinfectant solution."
+            ],
+            "cultural_practices": [
+              "Open up the inner canopy through selective pruning to speed up morning leaf drying.",
+              "Apply clean organic mulch around the base to limit soil-splash of overwintered spores onto lower foliage."
+            ],
+            "biological_options": [
+              "Preventive foliar applications of bio-fungicides such as Bacillus subtilis or Streptomyces lydicus can help suppress early spore establishment when applied before wet periods.",
+              "Horticultural oils or neem-based sprays may suppress early surface spores when used according to label directions during moderate temperatures (avoid spraying in intense midday heat or drought stress)."
+            ],
+            "chemical_options": [
+              "Protectant fungicides (such as copper-based formulations or sulfur-based sprays where labeled for roses) and extension-recommended systemic or broad-spectrum rose fungicides can protect new uninfected foliage.",
+              "Fungicides are primarily preventive—they protect healthy emerging tissue rather than curing already spotted leaves. Follow the registered product label, observe FRAC mode-of-action rotation, and consult local agricultural guidance."
+            ],
+            "application_instructions": [
+              "Ensure complete coverage of both upper and lower leaf surfaces on newly emerging foliage.",
+              "Begin protective applications before prolonged wet spells or immediately after sanitation pruning, repeating only at label-specified intervals.",
+              "Rotate active ingredients from different FRAC fungicide groups across the season to delay pathogen resistance."
+            ],
+            "precautions": [
+              "Read and follow all label instructions, protective equipment requirements, and re-entry intervals.",
+              "Do not apply sulfur or horticultural oil sprays within the restricted interval specified on the label or when ambient temperatures exceed 32°C (90°F), to prevent leaf burn (phytotoxicity).",
+              "Avoid spraying during strong winds or when pollinators are actively foraging on open blooms."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Irrigate at the soil line using drip lines or soaker hoses in the morning so foliage stays dry.",
+            "soil_management": "Maintain well-drained, fertile soil and refresh a 5–7 cm clean mulch barrier under bushes to block rain-splashed spores.",
+            "plant_spacing": "Space rose plants adequately so neighboring canopies do not overlap and trap humidity.",
+            "sunlight_and_ventilation": "Grow roses in full sunlight (at least 6 hours daily) with open cross-ventilation so morning dew evaporates quickly.",
+            "hygiene_and_sanitation": "Perform thorough winter/dormant cleanup by removing every fallen leaf and pruning dead or lesion-bearing canes.",
+            "regular_inspection": "Inspect lower inner leaves weekly after rainy or humid days to catch the first spots early.",
+            "preventive_practices": "Select black-spot-resistant rose cultivars whenever replanting or expanding beds."
+          },
+          "additional_info": {
+            "favourable_conditions": "Warm temperatures (18°C–27°C) paired with continuous leaf wetness for 7+ hours.",
+            "risk_factors": [
+              "Evening overhead sprinkling",
+              "Unremoved fallen leaves from the previous season",
+              "Overcrowded greenhouse beds or shaded borders"
+            ],
+            "mistakes_to_avoid": [
+              "Composting diseased rose leaves and returning spores back to the garden beds",
+              "Applying fungicides without removing heavily infected fallen foliage first",
+              "Using the same single-site fungicide repeatedly without rotation"
+            ],
+            "when_to_consult_expert": "Consult a local agricultural extension specialist or plant pathology lab if severe cane dieback continues after sanitation or if leaf loss persists across multiple cultivars."
+          },
+          "references": [
+            {
+              "title": "UC IPM Pest Notes: Roses — Diseases and Abiotic Disorders",
+              "source": "University of California Statewide IPM Program",
+              "url": "https://ipm.ucanr.edu/PMG/PESTNOTES/pn7465.html"
+            },
+            {
+              "title": "HGIC 2107: Rose Diseases",
+              "source": "Clemson Cooperative Extension",
+              "url": "https://hgic.clemson.edu/factsheet/rose-diseases/"
+            },
+            {
+              "title": "Rose Black Spot Management",
+              "source": "Purdue University Extension",
+              "url": "https://www.extension.purdue.edu/extmedia/BP/BP-139-W.pdf"
+            }
+          ]
+        },
+        {
+          "id": "rose-powdery-mildew",
+          "name": "Powdery Mildew",
+          "aliases": [
+            "rose powdery mildew",
+            "powdery_mildew",
+            "podosphaera pannosa",
+            "sphaerotheca pannosa"
+          ],
+          "scientific_name": "Podosphaera pannosa",
+          "category": "Fungal",
+          "severity": "Moderate",
+          "severity_level": "Moderate",
+          "severity_explanation": "Powdery mildew rarely kills mature rose plants outright, but it severely stunts tender shoots, distorts young leaves, and ruins marketable flower buds.",
+          "description": "Powdery mildew produces dusty white-to-gray fungal patches on young rose leaves, shoots, and unopened flower buds, causing curling and reduced bloom quality.",
+          "overview": {
+            "what_is_it": "An obligate fungal infection caused by Podosphaera pannosa that thrives on tender, actively growing rose tissues.",
+            "causal_agent": "Podosphaera pannosa (formerly Sphaerotheca pannosa var. rosae).",
+            "affected_parts": [
+              "Young expanding leaves",
+              "Tender succulent shoots",
+              "Flower buds, sepals, and pedicels"
+            ],
+            "spread_mechanism": "Airborne conidia (spores) travel easily on wind currents and greenhouse ventilation air. Unlike most fungi, powdery mildew spores do not need standing water on leaves to germinate—high nighttime humidity followed by warm dry days drives outbreaks."
+          },
+          "causes": [
+            "High nighttime relative humidity combined with warm, dry daytime air",
+            "Excessive nitrogen fertilization producing overly soft, susceptible new shoots",
+            "Shaded or poorly ventilated greenhouse pockets with stagnant air",
+            "Dry soil stress paired with humid ambient conditions"
+          ],
+          "symptoms": [
+            "White or grayish powdery fungal coating on upper and lower surfaces of young leaves",
+            "Curling, twisting, blistering, or reddish-purple discoloration on developing foliage",
+            "White felt-like mycelium covering flower buds and stems",
+            "Deformed buds that fail to open cleanly or produce scarred petals"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Isolate or mark heavily affected plants in greenhouse benches and reduce excessive nitrogen feeding.",
+              "Improve air movement around the canopy by gently thinning overcrowded inner stems.",
+              "Remove severely distorted buds and shoots early before spores disperse widely."
+            ],
+            "infected_parts_management": [
+              "Prune away heavily coated shoots and deformed flower buds into a sealed bag.",
+              "Avoid shaking infected stems inside the greenhouse so dry airborne spores do not scatter onto neighboring plants."
+            ],
+            "cultural_practices": [
+              "Maintain consistent root-zone moisture because drought-stressed roses suffer worse powdery mildew infection.",
+              "Ensure morning sunlight and steady ventilation to reduce evening humidity spikes."
+            ],
+            "biological_options": [
+              "Potassium bicarbonate sprays act as a contact organic suppressant on early-stage powdery mildew colonies.",
+              "Bio-fungicides containing Bacillus subtilis or horticultural neem/mineral oils can suppress early surface mycelia when applied thoroughly according to label directions."
+            ],
+            "chemical_options": [
+              "Preventive and targeted fungicides labeled for rose powdery mildew (such as wettable sulfur or extension-recommended systemic/FRAC-rotated fungicides) may be used when cultural methods are insufficient.",
+              "Follow registered label directions strictly, rotate FRAC chemical groups to avoid resistance, and consult local extension guidance for protected cultivation."
+            ],
+            "application_instructions": [
+              "Coat both upper and lower leaf surfaces as well as unopened buds thoroughly.",
+              "Apply during cooler morning or late afternoon hours rather than peak midday heat.",
+              "Never mix oil sprays and sulfur within restricted label intervals."
+            ],
+            "precautions": [
+              "Avoid applying sulfur or oils in temperatures above 30°C–32°C to prevent foliage scorching.",
+              "Wear recommended personal protective equipment and respect greenhouse ventilation re-entry times."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Keep soil moisture steady through morning root-zone irrigation; periodic midday water washing can physically dislodge surface spores on sunny days when foliage dries rapidly (avoid if black spot is also present).",
+            "soil_management": "Use balanced slow-release or split fertilization; avoid heavy nitrogen flushes that encourage soft growth.",
+            "plant_spacing": "Maintain generous spacing between beds and rows so humid air does not stagnate.",
+            "sunlight_and_ventilation": "Maximize direct sunlight and horizontal greenhouse airflow, especially during cool humid nights.",
+            "hygiene_and_sanitation": "Remove old crop residues and clean greenhouse benches between cycles.",
+            "regular_inspection": "Check the youngest top leaves and emerging flower buds twice weekly.",
+            "preventive_practices": "Choose powdery-mildew-tolerant rose cultivars for enclosed or coastal environments."
+          },
+          "additional_info": {
+            "favourable_conditions": "Daytime temperatures around 21°C–27°C with high relative humidity (>85%) at night and dry air during the day.",
+            "risk_factors": [
+              "Over-fertilization with quick-release nitrogen",
+              "Cool nights followed by warm afternoons in poorly vented greenhouses",
+              "Partial shade and crowded planting"
+            ],
+            "mistakes_to_avoid": [
+              "Ignoring early white specks on young buds until the crop is heavily coated",
+              "Spraying horticultural oils and sulfur back-to-back, causing severe leaf burn",
+              "Overfeeding nitrogen while trying to force rapid shoot recovery"
+            ],
+            "when_to_consult_expert": "Consult an agricultural extension agent if mildew resists standard cultural and rotational management in protected polyhouses."
+          },
+          "references": [
+            {
+              "title": "UC IPM: Powdery Mildew on Ornamentals",
+              "source": "University of California Statewide IPM Program",
+              "url": "https://ipm.ucanr.edu/PMG/PESTNOTES/pn7493.html"
+            },
+            {
+              "title": "HGIC 2107: Rose Diseases",
+              "source": "Clemson Cooperative Extension",
+              "url": "https://hgic.clemson.edu/factsheet/rose-diseases/"
+            }
+          ]
+        },
+        {
+          "id": "rose-downy-mildew",
+          "name": "Downy Mildew",
+          "aliases": [
+            "rose downy mildew",
+            "downy_mildew",
+            "peronospora sparsa"
+          ],
+          "scientific_name": "Peronospora sparsa",
+          "category": "Oomycete",
+          "severity": "High",
+          "severity_level": "High",
+          "severity_explanation": "Downy mildew can cause sudden, catastrophic leaf drop within days inside cool, humid greenhouses and can permanently blemish stems and flower buds.",
+          "description": "Downy mildew is an aggressive oomycete disease of roses causing vein-bounded purplish-red to brown leaf spots, rapid defoliation, and dark cane lesions under cool, damp conditions.",
+          "overview": {
+            "what_is_it": "A fast-moving water-mold (oomycete) disease caused by Peronospora sparsa that is particularly destructive in cool, saturated greenhouse environments.",
+            "causal_agent": "Peronospora sparsa (an obligate oomycete pathogen, biologically distinct from true fungi).",
+            "affected_parts": [
+              "Young and mature leaves",
+              "Stems and canes",
+              "Petioles and flower pedicels",
+              "Flower buds and petals"
+            ],
+            "spread_mechanism": "Microscopic sporangia form on the undersides of leaves under near-saturated humidity and disperse rapidly through air currents, splashing water, and movement of infected nursery stock."
+          },
+          "causes": [
+            "Cool temperatures paired with relative humidity >= 85%–90%",
+            "Condensation or dew remaining on rose leaves overnight in greenhouses",
+            "Introduction of infected propagation material or latent systemic stems",
+            "Poor greenhouse heating/ventilation management during cool nights"
+          ],
+          "symptoms": [
+            "Angular purplish-red, dark brown, or black spots bounded sharply by leaf veins",
+            "Yellowing around angular blotches followed by sudden, rapid leaf drop",
+            "Sparse grayish-white downy spore growth on leaf undersides during very humid mornings",
+            "Purplish-black streaks or blotches on canes, petioles, and flower stalks"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Immediately lower relative humidity below 85% in greenhouses using combined heating and venting before dusk.",
+              "Stop all overhead irrigation and eliminate standing moisture on floors and benches.",
+              "Inspect and isolate symptomatic beds immediately to limit air-current spread."
+            ],
+            "infected_parts_management": [
+              "Remove and bag fallen leaves and heavily blotched stems promptly—dispose of them outside the growing area.",
+              "Prune back cane lesions well below visible dark discoloration using disinfected tools."
+            ],
+            "cultural_practices": [
+              "Increase air circulation with horizontal airflow fans and space pots or beds wider.",
+              "Avoid rapid temperature drops at sunset that trigger condensation onto leaf surfaces."
+            ],
+            "biological_options": [
+              "Biological controls alone have limited curative efficacy against active Peronospora sparsa outbreaks; prioritize strict environmental dehumidification and clean sanitation."
+            ],
+            "chemical_options": [
+              "Because downy mildew is an oomycete (not a true fungus), many standard rose fungicides for black spot or powdery mildew are ineffective against it.",
+              "Targeted oomycete-specific fungicides recommended by university extension or agricultural authorities may be needed protectively in high-risk cool periods. Follow the registered product label, rotate FRAC modes of action, and consult a local specialist."
+            ],
+            "application_instructions": [
+              "Target lower leaf surfaces and tender upper shoots where sporangia develop.",
+              "Pair any approved protectant spray with immediate greenhouse humidity control."
+            ],
+            "precautions": [
+              "Verify that the chosen product specifically lists Peronospora sparsa / downy mildew on roses on its official label.",
+              "Observe worker safety PPE and greenhouse re-entry intervals strictly."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Irrigate strictly in the morning at root level so greenhouses dry out long before nightfall.",
+            "soil_management": "Maintain good floor drainage in greenhouses so pooled water does not elevate ambient humidity.",
+            "plant_spacing": "Avoid dense canopy crowding that traps cool damp air around foliage.",
+            "sunlight_and_ventilation": "Run pre-sunset heating and venting cycles in protected structures to prevent nighttime condensation.",
+            "hygiene_and_sanitation": "Inspect incoming rose cuttings and liners carefully and quarantine new stock before mixing with production blocks.",
+            "regular_inspection": "Scout upper young foliage and leaf undersides closely during cool, foggy, or rainy weeks.",
+            "preventive_practices": "Remove crop debris cleanly between flushes and avoid carrying wet foliage from infected blocks to clean blocks."
+          },
+          "additional_info": {
+            "favourable_conditions": "Cool temperatures (10°C–21°C / 50°F–70°F) combined with relative humidity above 85%–90% and leaf wetness.",
+            "risk_factors": [
+              "Greenhouse condensation at dawn or dusk",
+              "Cool rainy spells with minimal air movement",
+              "Latent infections on newly purchased nursery plants"
+            ],
+            "mistakes_to_avoid": [
+              "Confusing angular downy mildew spots with black spot and spraying the wrong fungicide",
+              "Leaving wet greenhouse vents closed during cool nights",
+              "Allowing fallen leaves to remain on propagation benches"
+            ],
+            "when_to_consult_expert": "Contact a plant pathology diagnostic clinic or local extension advisor immediately upon noticing sudden angular purple leaf blotches and rapid defoliation."
+          },
+          "references": [
+            {
+              "title": "UC IPM: Rose Downy Mildew",
+              "source": "University of California Statewide IPM Program",
+              "url": "https://ipm.ucanr.edu/PMG/r280100511.html"
+            },
+            {
+              "title": "Downy Mildew of Rose Fact Sheet",
+              "source": "Connecticut Agricultural Experiment Station",
+              "url": "https://portal.ct.gov/caes/fact-sheets/plant-pathology/downy-mildew-of-rose"
+            }
+          ]
+        },
+        {
+          "id": "rose-rust",
+          "name": "Rose Rust",
+          "aliases": [
+            "rust",
+            "rose rust",
+            "phragmidium",
+            "phragmidium mucronatum"
+          ],
+          "scientific_name": "Phragmidium spp.",
+          "category": "Fungal",
+          "severity": "Moderate",
+          "severity_level": "Moderate",
+          "severity_explanation": "Rust drains plant vigor, causes leaf distortion and drop, and leaves overwintering pustules on stems if fallen leaves are not cleared.",
+          "description": "Rose rust is a fungal infection marked by bright orange-yellow powdery pustules on leaf undersides and corresponding yellow spots on upper leaf surfaces.",
+          "overview": {
+            "what_is_it": "A foliar rust disease caused by Phragmidium fungal species that produces vivid orange spore pustules primarily on the lower leaf surfaces.",
+            "causal_agent": "Phragmidium mucronatum and related Phragmidium species.",
+            "affected_parts": [
+              "Leaf undersides (orange pustules)",
+              "Upper leaf surfaces (yellow spotting)",
+              "Young green stems and sepals"
+            ],
+            "spread_mechanism": "Windborne orange spores spread easily across rose plantings during cool-to-mild damp weather, while black overwintering spores persist on fallen leaves and stems."
+          },
+          "causes": [
+            "Cool to moderate temperatures with prolonged moisture on foliage",
+            "Overwintered rust spores left on fallen leaves or unpruned canes",
+            "Overhead irrigation in humid coastal or cool morning climates"
+          ],
+          "symptoms": [
+            "Small yellow or pale-green spots on upper leaf surfaces",
+            "Bright orange-to-rusty powdery spore pustules clustered on the undersides of leaves",
+            "Dark brown or black overwintering pustules replacing orange spots late in the season",
+            "Leaf curling, premature leaf drop, and occasional swollen orange lesions on young stems"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Remove leaves showing orange pustules on the undersides as soon as spotted.",
+              "Discontinue overhead watering so leaf undersides stay dry."
+            ],
+            "infected_parts_management": [
+              "Collect and discard infected leaves and prune out any stem lesions.",
+              "Do not compost rust-infected plant debris."
+            ],
+            "cultural_practices": [
+              "Thin dense stems to improve airflow through lower and interior foliage.",
+              "Water early at the base of plants."
+            ],
+            "biological_options": [
+              "Sulfur-based or neem/horticultural oil organic protectants labeled for rose rust may suppress new spore germination when applied preventively under cool-to-mild temperatures."
+            ],
+            "chemical_options": [
+              "Multi-purpose or rust-targeted rose fungicides recommended by local extension services can protect healthy foliage when disease pressure is high. Follow the product label, rotate FRAC groups, and consult local agricultural guidance."
+            ],
+            "application_instructions": [
+              "Direct spray nozzles upward as well as downward so the undersides of leaves receive thorough coverage.",
+              "Apply preventively ahead of cool, wet weather cycles."
+            ],
+            "precautions": [
+              "Follow label temperature limits (especially for sulfur and oils) to prevent foliage burn.",
+              "Wear recommended protective gear during spray mixing and application."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Use drip or furrow irrigation at the root zone and avoid wetting foliage.",
+            "soil_management": "Apply balanced nutrition and clean mulch over bare soil to bury residual debris.",
+            "plant_spacing": "Space bushes generously so breezes dry inner foliage quickly.",
+            "sunlight_and_ventilation": "Plant in sunny, open locations with good air circulation.",
+            "hygiene_and_sanitation": "Strip and dispose of all infected leaves at season end so black overwintering spores do not carry over.",
+            "regular_inspection": "Flip leaves periodically to inspect undersides for early orange pustules.",
+            "preventive_practices": "Choose rust-resistant rose varieties in cool, damp regions."
+          },
+          "additional_info": {
+            "favourable_conditions": "Mild temperatures (15°C–22°C) with 2–4+ hours of continuous leaf moisture.",
+            "risk_factors": [
+              "Cool, foggy mornings or coastal humidity",
+              "Unremoved winter leaf litter around rose crowns",
+              "Overhead watering late in the day"
+            ],
+            "mistakes_to_avoid": [
+              "Inspecting only upper leaf surfaces and missing orange pustules underneath",
+              "Spraying only the top of leaves without covering undersides"
+            ],
+            "when_to_consult_expert": "Consult local extension staff if stem swelling or severe defoliation persists across successive growth flushes."
+          },
+          "references": [
+            {
+              "title": "UC IPM Pest Notes: Roses — Rust",
+              "source": "University of California Statewide IPM Program",
+              "url": "https://ipm.ucanr.edu/PMG/PESTNOTES/pn7465.html"
+            },
+            {
+              "title": "HGIC 2107: Rose Diseases",
+              "source": "Clemson Cooperative Extension",
+              "url": "https://hgic.clemson.edu/factsheet/rose-diseases/"
+            }
+          ]
+        },
+        {
+          "id": "rose-botrytis-blight",
+          "name": "Botrytis Blight",
+          "aliases": [
+            "botrytis",
+            "botrytis blight",
+            "gray mold",
+            "grey mold",
+            "botrytis cinerea"
+          ],
+          "scientific_name": "Botrytis cinerea",
+          "category": "Fungal",
+          "severity": "Moderate to High",
+          "severity_level": "Moderate",
+          "severity_explanation": "Botrytis directly destroys flower buds and open blooms, causing major harvest and post-harvest losses during damp weather or humid storage.",
+          "description": "Botrytis blight (gray mold) is an opportunistic fungal disease that spots rose petals, prevents buds from opening, and covers decaying tissue in fuzzy gray-brown mold.",
+          "overview": {
+            "what_is_it": "A necrotrophic fungal infection caused by Botrytis cinerea that thrives on senescing petals, damaged tissues, and pruning stubs under cool, moist conditions.",
+            "causal_agent": "Botrytis cinerea.",
+            "affected_parts": [
+              "Unopened flower buds",
+              "Open rose petals",
+              "Cut stem stubs and damaged canes"
+            ],
+            "spread_mechanism": "Abundant airborne spores release from fuzzy mold patches on decaying blooms and debris whenever humidity fluctuates, settling on moist petals and wounds."
+          },
+          "causes": [
+            "High relative humidity (>90%) and condensation on flower buds",
+            "Spent blooms and clipped debris left on beds or greenhouse benches",
+            "Mechanical petal bruising or ragged pruning cuts",
+            "Poor ventilation in cool, damp weather"
+          ],
+          "symptoms": [
+            "Small pale or brown flecks on petals that expand into water-soaked brown blotches",
+            "Unopened flower buds turning brown, drooping, and failing to open ('bud blast')",
+            "Fuzzy grayish-brown spore mats coating rotting buds, petals, or cut cane ends",
+            "Dieback extending downward from spent bloom stubs into stems"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Gently snip off all moldy buds and decaying blooms directly into a sealed disposal bag.",
+              "Increase greenhouse ventilation and lower relative humidity immediately.",
+              "Avoid overhead misting or watering over open flowers."
+            ],
+            "infected_parts_management": [
+              "Deadhead fading flowers cleanly just above an outward-facing bud node before petals rot.",
+              "Remove all fallen petals and pruning scraps from benches and soil daily."
+            ],
+            "cultural_practices": [
+              "Maintain clean airflow around flower heads and avoid overcrowding cut stems in damp buckets.",
+              "Make crisp pruning cuts at a slight angle so water does not pool on stub ends."
+            ],
+            "biological_options": [
+              "Preventive microbial bio-fungicides (such as Bacillus subtilis or Gliocladium/Trichoderma products labeled for Botrytis) help protect susceptible blooms when applied ahead of humid spells."
+            ],
+            "chemical_options": [
+              "Registered Botrytis-active fungicides can be used preventively in commercial cut-rose production during extended wet periods. Follow label instructions strictly, rotate FRAC classes (Botrytis develops resistance quickly), and consult local extension guidance."
+            ],
+            "application_instructions": [
+              "Apply preventive treatments before dense bud color shows during high-humidity forecasts.",
+              "Pair any chemical step with strict deadheading and dehumidification."
+            ],
+            "precautions": [
+              "Rotate different fungicide classes carefully because Botrytis cinerea rapidly develops single-site resistance.",
+              "Observe all product label safety and harvest-interval guidelines."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Deliver water strictly to the root zone in the morning so blooms remain completely dry.",
+            "soil_management": "Keep beds clear of decaying organic litter where Botrytis saprophytically multiplies.",
+            "plant_spacing": "Space plants for free air movement through the upper flowering canopy.",
+            "sunlight_and_ventilation": "Vent greenhouses before sunset and maintain air circulation to prevent dew on petals.",
+            "hygiene_and_sanitation": "Practice strict daily sanitation by removing faded blooms and disinfecting harvest shears.",
+            "regular_inspection": "Check tight buds and outer guard petals regularly during cool, rainy, or foggy weather.",
+            "preventive_practices": "Cool harvested roses cleanly and avoid condensation inside post-harvest sleeves or storage boxes."
+          },
+          "additional_info": {
+            "favourable_conditions": "Cool-to-moderate temperatures (15°C–22°C) with high humidity (>90%) or free moisture on petals.",
+            "risk_factors": [
+              "Leaving old spent flowers attached to bushes",
+              "Greenhouse drip condensation onto buds",
+              "Tightly packed post-harvest storage with warm-to-cold temperature swings"
+            ],
+            "mistakes_to_avoid": [
+              "Dropping snipped moldy buds onto the greenhouse floor where they keep sporulating",
+              "Relying on fungicides without cleaning dead plant material",
+              "Repeating the same fungicide group every spray"
+            ],
+            "when_to_consult_expert": "Consult an extension specialist or post-harvest floriculture advisor if bud rot persists during dry conditions or post-harvest transit."
+          },
+          "references": [
+            {
+              "title": "UC IPM Pest Notes: Roses — Botrytis Blight",
+              "source": "University of California Statewide IPM Program",
+              "url": "https://ipm.ucanr.edu/PMG/PESTNOTES/pn7465.html"
+            },
+            {
+              "title": "Managing Botrytis Blight in Ornamental Crops",
+              "source": "Cornell Cooperative Extension",
+              "url": "https://plantpathology.cornell.edu/"
+            }
+          ]
+        },
+        {
+          "id": "rose-healthy",
+          "name": "Healthy",
+          "aliases": [
+            "healthy",
+            "rose healthy",
+            "no disease",
+            "normal"
+          ],
+          "scientific_name": "N/A — Healthy Plant Tissue",
+          "category": "Healthy",
+          "severity": "Low",
+          "severity_level": "Low",
+          "severity_explanation": "No disease symptoms detected by the model. Continue routine preventive greenhouse or garden care to maintain plant vigor.",
+          "description": "The analyzed rose tissue appears healthy with no visible fungal, oomycete, or necrotic disease markers identified.",
+          "overview": {
+            "what_is_it": "Healthy rose foliage and bloom tissue free of visible pathogenic spotting, powdery coating, or gray mold.",
+            "causal_agent": "None detected.",
+            "affected_parts": [
+              "None — inspected foliage appears healthy"
+            ],
+            "spread_mechanism": "Not applicable."
+          },
+          "causes": [
+            "No disease pathogen detected in the submitted image"
+          ],
+          "symptoms": [
+            "No active disease symptoms detected (uniform green foliage and intact tissue structure)"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "No curative disease treatment is required at this time.",
+              "Continue regular watering and balanced nutrient management."
+            ],
+            "infected_parts_management": [
+              "Remove only naturally aged lower yellow leaves or spent blooms as part of routine grooming."
+            ],
+            "cultural_practices": [
+              "Maintain morning root-zone irrigation and good canopy airflow."
+            ],
+            "biological_options": [
+              "No treatment needed unless local disease pressure increases sharply."
+            ],
+            "chemical_options": [
+              "Avoid unnecessary fungicide applications on healthy plants."
+            ],
+            "application_instructions": [
+              "Reserve crop-protection sprays only for documented risk periods or confirmed infections."
+            ],
+            "precautions": [
+              "Continue monitoring whenever weather turns unusually wet, cool, or humid."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Water deeply at the base in the morning rather than wetting foliage.",
+            "soil_management": "Keep soil well-drained with balanced organic matter and clean mulch.",
+            "plant_spacing": "Maintain open spacing as bushes mature.",
+            "sunlight_and_ventilation": "Provide full sunlight and steady airflow.",
+            "hygiene_and_sanitation": "Clear fallen leaves promptly and clean tools between beds.",
+            "regular_inspection": "Check upper and lower leaf surfaces weekly to catch early stress.",
+            "preventive_practices": "Keep balanced nutrition without excess nitrogen."
+          },
+          "additional_info": {
+            "favourable_conditions": "Balanced sunlight, morning root watering, and good air movement keep roses resilient.",
+            "risk_factors": [
+              "Sudden prolonged rain or greenhouse humidity spikes can still introduce spores later"
+            ],
+            "mistakes_to_avoid": [
+              "Applying routine sprays unnecessarily when plants are clean and dry"
+            ],
+            "when_to_consult_expert": "If you notice hidden lower-leaf spots, wilting, or root decline not captured in this photograph, capture a close-up of the affected area or consult an agronomist."
+          },
+          "references": [
+            {
+              "title": "UC IPM Pest Notes: Roses",
+              "source": "University of California Statewide IPM Program",
+              "url": "https://ipm.ucanr.edu/PMG/PESTNOTES/pn7465.html"
+            }
+          ]
+        }
+      ]
+    },
+    "gerbera": {
+      "flower_name": "Gerbera",
+      "scientific_name": "Gerbera jamesonii",
+      "diseases": [
+        {
+          "id": "gerbera-powdery-mildew",
+          "name": "Powdery Mildew",
+          "aliases": [
+            "gerbera powdery mildew",
+            "powdery_mildew",
+            "erysiphe cichoracearum",
+            "oidium",
+            "podosphaera xanthii"
+          ],
+          "scientific_name": "Erysiphe cichoracearum / Podosphaera xanthii",
+          "category": "Fungal",
+          "severity": "Moderate to High",
+          "severity_level": "Moderate",
+          "severity_explanation": "Powdery mildew reduces photosynthetic leaf area, weakens gerbera rosettes, and shortens cut-flower stem quality if allowed to spread across polyhouse benches.",
+          "description": "Powdery mildew on Gerbera appears as white flour-like powdery patches on leaves, petioles, and flower stalks, leading to leaf curling, yellowing, and reduced flower yield.",
+          "overview": {
+            "what_is_it": "A common protected-cultivation fungal disease of Gerbera jamesonii characterized by superficial white mycelial growth across foliage.",
+            "causal_agent": "Erysiphe cichoracearum (Golovinomyces cichoracearum) / Oidium erysiphoides f. sp. gerberae / Podosphaera xanthii.",
+            "affected_parts": [
+              "Upper and lower leaf surfaces",
+              "Leaf petioles",
+              "Flower stalks and bracts (in advanced outbreaks)"
+            ],
+            "spread_mechanism": "Airborne conidia spread rapidly across polyhouses via ventilation currents, fans, and worker movement. Moderate warm days and high humid nights accelerate spore production."
+          },
+          "causes": [
+            "Fluctuating polyhouse humidity with stagnant air around dense gerbera rosettes",
+            "Overly dense foliage or excessive nitrogen fertilization",
+            "Retention of older infected lower leaves near the crown"
+          ],
+          "symptoms": [
+            "White, flour-like powdery spots and patches on upper and lower leaf lamina",
+            "Patches coalescing to cover broad areas of the leaf surface",
+            "Curling, yellowing, and premature drying of heavily infected leaves",
+            "Powdery coating extending onto petioles and flower stalks in severe cases"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Remove and bag severely mildew-coated older leaves immediately without shaking them.",
+              "Improve polyhouse side and ridge ventilation to break up stagnant humidity pockets.",
+              "Avoid excess nitrogen in fertigation schedules."
+            ],
+            "infected_parts_management": [
+              "Trim affected outer leaves cleanly near the crown without injuring healthy center shoots.",
+              "Destroy removed infected foliage away from the polyhouse."
+            ],
+            "cultural_practices": [
+              "Maintain steady drip irrigation so plants do not suffer moisture stress.",
+              "Thin crowded older leaves gently to keep airflow moving through the rosette."
+            ],
+            "biological_options": [
+              "Preventive potassium bicarbonate or Bacillus subtilis bio-fungicide applications can help suppress early powdery mildew development in protected beds.",
+              "Neem or horticultural oils may assist early suppression when applied carefully per label instructions outside hot peak sunlight hours."
+            ],
+            "chemical_options": [
+              "Agricultural guidance (such as ICAR-DFR and TNAU floriculture guidelines) supports timely application of wettable sulfur or registered systemic fungicides labeled for ornamental powdery mildew at early symptom onset.",
+              "Follow registered product labels strictly for rates and safety intervals, rotate FRAC fungicide classes, and consult local agricultural extension officers."
+            ],
+            "application_instructions": [
+              "Ensure thorough mist coverage on both upper and lower leaf surfaces of the rosette.",
+              "Apply during cooler morning or evening hours and rotate active fungicide classes."
+            ],
+            "precautions": [
+              "Avoid applying sulfur during high polyhouse temperatures (>30°C) or alongside oil sprays to prevent petal and leaf burn.",
+              "Observe polyhouse re-entry intervals and protective gear guidance on product labels."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Use precision drip irrigation directly to the root zone; avoid splashing foliage.",
+            "soil_management": "Provide balanced potassium-calcium nutrition and avoid heavy nitrogen surges.",
+            "plant_spacing": "Space gerbera plants cleanly on raised beds so mature rosettes do not choke airflow.",
+            "sunlight_and_ventilation": "Manage polyhouse shade nets and vents to maintain bright diffused light and steady airflow.",
+            "hygiene_and_sanitation": "Remove senescing lower leaves regularly and sanitize tools between beds.",
+            "regular_inspection": "Scout both upper and lower leaf surfaces weekly, especially near side curtains and fans.",
+            "preventive_practices": "Keep polyhouse side screens clean and control weed hosts around structure perimeters."
+          },
+          "additional_info": {
+            "favourable_conditions": "Warm daytime temperatures (20°C–28°C) paired with high nighttime humidity and limited airflow.",
+            "risk_factors": [
+              "Dense mature leaf canopies inside enclosed polyhouses",
+              "High nitrogen-to-potassium ratio in fertigation",
+              "Delayed removal of early symptomatic leaves"
+            ],
+            "mistakes_to_avoid": [
+              "Shaking powdery leaves inside the greenhouse while pruning, spreading spores everywhere",
+              "Repeating the exact same systemic fungicide without FRAC rotation"
+            ],
+            "when_to_consult_expert": "Consult an ICAR-DFR or state agricultural university floriculture specialist if mildew persists across multiple spray rotations."
+          },
+          "references": [
+            {
+              "title": "Gerbera Crop Protection & Disease Management",
+              "source": "TNAU Agritech Portal — Horticulture (Floriculture)",
+              "url": "https://agritech.tnau.ac.in/horticulture/horti_flower%20crops_gerbera.html"
+            },
+            {
+              "title": "Protected Cultivation of Gerbera — Plant Protection Guidelines",
+              "source": "ICAR-Directorate of Floricultural Research (DFR)",
+              "url": "https://dfr.icar.gov.in/"
+            }
+          ]
+        },
+        {
+          "id": "gerbera-botrytis-blight",
+          "name": "Botrytis Blight",
+          "aliases": [
+            "botrytis",
+            "gerbera botrytis",
+            "gray mold",
+            "grey mold",
+            "botrytis cinerea"
+          ],
+          "scientific_name": "Botrytis cinerea",
+          "category": "Fungal",
+          "severity": "High",
+          "severity_level": "High",
+          "severity_explanation": "Botrytis blight causes rapid petal spotting, flower head collapse, and stem rot under high greenhouse humidity, directly threatening harvestable gerbera blooms.",
+          "description": "Botrytis blight (gray mold) affects gerbera petals, flower heads, and crowns with water-soaked brown lesions covered by fuzzy grayish-brown fungal spore masses.",
+          "overview": {
+            "what_is_it": "An aggressive fungal blight caused by Botrytis cinerea targeting high-moisture petals, dying lower foliage, and flower buds in polyhouses.",
+            "causal_agent": "Botrytis cinerea.",
+            "affected_parts": [
+              "Ray florets (petals) and flower centers",
+              "Flower stalks and buds",
+              "Senescing lower leaves near the crown"
+            ],
+            "spread_mechanism": "Spores spread via air currents, splashing water, and contact with decaying blossoms left on raised beds whenever relative humidity exceeds ~90%."
+          },
+          "causes": [
+            "Sustained high relative humidity (>90%) and condensation dripping inside polyhouses",
+            "Overhead misting or damp petals overnight",
+            "Decaying plant debris and old stalks left on beds",
+            "Overcrowded canopies trapping moisture near crowns"
+          ],
+          "symptoms": [
+            "Tiny pinhead water-soaked or brown spots on petals expanding into soft brown rot",
+            "Fuzzy grayish-brown fungal mold growing across damaged flower heads and lower leaves",
+            "Browning and collapse of flower stems below the capitulum (head)",
+            "Rotting of dense lower foliage touching damp bed mulch or soil"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Harvest and bag all infected flower heads, spotted buds, and rotting lower leaves immediately.",
+              "Open polyhouse vents and run circulation fans to lower relative humidity below 85%.",
+              "Stop overhead watering and inspect polyhouse roofs for condensation drips."
+            ],
+            "infected_parts_management": [
+              "Pull spent flower stalks cleanly from the crown rather than leaving stub ends that rot.",
+              "Dispose of all culled blossoms outside the greenhouse immediately."
+            ],
+            "cultural_practices": [
+              "Improve under-canopy airflow by trimming old yellowing basal leaves.",
+              "Schedule drip irrigation early in the day so bed surfaces dry out before evening."
+            ],
+            "biological_options": [
+              "Preventive applications of Trichoderma or Bacillus subtilis bio-fungicides labeled for gray mold can reduce spore colonization on susceptible blooms."
+            ],
+            "chemical_options": [
+              "Where cultural dehumidification alone cannot contain outbreaks during prolonged monsoon or winter fog, consult agricultural extension guidelines for approved Botrytis protectant or combination fungicides.",
+              "Follow registered product labels strictly, rotate FRAC chemical groups to avoid rapid resistance buildup, and obey pre-harvest intervals."
+            ],
+            "application_instructions": [
+              "Direct preventive applications gently over emerging buds and lower crowns before humid spells.",
+              "Combine treatments with strict daily sanitation and venting."
+            ],
+            "precautions": [
+              "Test sprays on a small number of blooms first if label warns of petal spotting on sensitive cultivars.",
+              "Never repeat the same single-site Botrytis fungicide continuously."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Use subsurface or drip irrigation in early morning hours only.",
+            "soil_management": "Keep raised bed tops clean, level, and free of decaying plant tissue.",
+            "plant_spacing": "Avoid overcrowding rows so air circulates around every crown and flower stalk.",
+            "sunlight_and_ventilation": "Use anti-drip polyhouse film or venting routines to eliminate water droplets falling onto open blooms.",
+            "hygiene_and_sanitation": "Clear dead basal leaves and harvest flower stalks cleanly without leaving stubs.",
+            "regular_inspection": "Check outer petals and lower shaded leaves daily during humid, cloudy, or rainy weather.",
+            "preventive_practices": "Handle harvested flowers gently to prevent petal bruising and avoid cold-to-warm condensation in grading rooms."
+          },
+          "additional_info": {
+            "favourable_conditions": "Cool-to-mild temperatures (15°C–22°C) with relative humidity >90% and condensation on petals.",
+            "risk_factors": [
+              "Monsoon or winter fog with closed polyhouse curtains",
+              "Old plant litter accumulating between gerbera crowns",
+              "Drip leaks from greenhouse roofs"
+            ],
+            "mistakes_to_avoid": [
+              "Leaving culled flowers in bed pathways inside the polyhouse",
+              "Closing side curtains too early in the afternoon while soil and air remain warm and moist"
+            ],
+            "when_to_consult_expert": "Seek advice from a local horticulture extension officer if flower rot spreads rapidly despite humidity reduction and sanitation."
+          },
+          "references": [
+            {
+              "title": "Protected Cultivation of Gerbera — Disease Management",
+              "source": "ICAR-Directorate of Floricultural Research (DFR)",
+              "url": "https://dfr.icar.gov.in/"
+            },
+            {
+              "title": "Botrytis Blight of Greenhouse Ornamentals",
+              "source": "Penn State Extension",
+              "url": "https://extension.psu.edu/botrytis-blight-of-ornamentals"
+            }
+          ]
+        },
+        {
+          "id": "gerbera-phytophthora-crown-rot",
+          "name": "Phytophthora Crown and Root Rot",
+          "aliases": [
+            "phytophthora",
+            "phytophthora crown rot",
+            "crown rot",
+            "root rot",
+            "phytophthora cryptogea"
+          ],
+          "scientific_name": "Phytophthora cryptogea",
+          "category": "Oomycete",
+          "severity": "High",
+          "severity_level": "High",
+          "severity_explanation": "Phytophthora crown and root rot is one of the most destructive diseases in gerbera cultivation, frequently causing irreversible wilting and rapid plant collapse.",
+          "description": "Phytophthora crown and root rot is a severe soil-borne water-mold disease that rots gerbera roots and turns the crown dark brown to black, leading to sudden wilting and plant death.",
+          "overview": {
+            "what_is_it": "A soil- and water-borne oomycete disease caused primarily by Phytophthora cryptogea that destroys the feeder roots and basal crown.",
+            "causal_agent": "Phytophthora cryptogea (and related Phytophthora species).",
+            "affected_parts": [
+              "Feeder roots and main root system",
+              "Plant crown (basal growing point)",
+              "Entire leaf rosette (secondary wilting)"
+            ],
+            "spread_mechanism": "Motile zoospores swim through saturated soil water, drainage runoff, contaminated growing media, and reused irrigation trays or tools."
+          },
+          "causes": [
+            "Overwatering, waterlogged raised beds, or heavy poorly drained soil",
+            "Planting the gerbera crown too deep below the soil line",
+            "Contaminated propagation plugs, substrate, or irrigation water",
+            "Warm-to-moderate wet root-zone conditions"
+          ],
+          "symptoms": [
+            "Sudden wilting of leaves even when the soil is visibly moist",
+            "Dull grayish-green or yellowing foliage losing turgor",
+            "Dark brown to black soft rot inside and around the plant crown",
+            "Brown, mushy, sloughing feeder roots with very few healthy white roots"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Stop irrigation to affected beds immediately and inspect soil drainage.",
+              "Carefully rogue out completely collapsed plants along with surrounding root-zone soil into a sealed bucket so zoospores do not wash into adjacent healthy crowns.",
+              "Check drip emitters to ensure none are clogged, flooding, or pooling water at the crown."
+            ],
+            "infected_parts_management": [
+              "Remove severely wilted plants with dark rotted crowns—once the crown rots through, the plant cannot recover and becomes an active inoculum source.",
+              "Clean and disinfect trowels, boots, and drip stakes before touching healthy beds."
+            ],
+            "cultural_practices": [
+              "Verify that surviving gerbera crowns sit slightly above (1–2 cm proud of) the bed surface so water drains away from the growing point.",
+              "Improve soil aeration and reduce irrigation pulse duration."
+            ],
+            "biological_options": [
+              "Applying beneficial antagonistic microbes such as Trichoderma viride or Pseudomonas fluorescens to beds around healthy neighboring plants (pre-planting or early preventive bio-priming) helps suppress soil-borne Phytophthora.",
+              "Follow verified biocontrol carrier and moisture instructions; avoid mixing live microbial drenches simultaneously with incompatible chemical fungicides."
+            ],
+            "chemical_options": [
+              "Extension and ICAR floriculture guides note targeted oomycete soil drenches (such as fosetyl-aluminium, copper oxychloride, or metalaxyl-based formulations where registered for ornamentals) to protect adjacent non-symptomatic plants in early outbreaks.",
+              "Standard true-fungus fungicides are ineffective against Phytophthora oomycetes. Follow official product labels strictly, rotate active groups, and consult local agricultural specialists."
+            ],
+            "application_instructions": [
+              "Apply approved preventive drenches around the root zone of adjacent healthy plants rather than flooding collapsed crowns.",
+              "Correct irrigation volume and drainage first—chemical drenches fail in waterlogged beds."
+            ],
+            "precautions": [
+              "Never reuse substrate or irrigation runoff from Phytophthora-infected beds without thorough sterilization.",
+              "Follow all PPE, soil-drench safety, and disposal regulations on product labels."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Use short, scheduled drip pulses tailored to substrate moisture rather than heavy soaking.",
+            "soil_management": "Construct raised beds (30–40 cm high) with porous, well-aerated growing media (e.g., well-draining red soil/cocopeat/perlite or composted media).",
+            "plant_spacing": "Avoid planting crowns too deeply during transplanting; keep the crown slightly elevated above soil level.",
+            "sunlight_and_ventilation": "Maintain steady greenhouse airflow so top media surfaces dry appropriately between irrigations.",
+            "hygiene_and_sanitation": "Solarize or properly sterilize reused beds, source disease-free tissue-cultured plugs, and keep irrigation water clean.",
+            "regular_inspection": "Check any plant showing midday wilt closely by gently inspecting crown firmness and root color.",
+            "preventive_practices": "Pre-enrich clean beds with Trichoderma/Pseudomonas bio-agents before planting when supported by local extension guidance."
+          },
+          "additional_info": {
+            "favourable_conditions": "Saturated root zones, poor soil porosity, and warm-to-mild root temperatures (20°C–30°C).",
+            "risk_factors": [
+              "Deep planting burying the gerbera crown",
+              "Flat unraised beds or compacted clay subsoil",
+              "Flooding near polyhouse entryways or dripping gutters"
+            ],
+            "mistakes_to_avoid": [
+              "Giving extra water to a wilting gerbera without checking if roots are already rotting",
+              "Replanting new gerbera plugs directly into unsterilized soil where a plant died of crown rot"
+            ],
+            "when_to_consult_expert": "Submit a whole-plant root/crown sample to a plant pathology diagnostic clinic if multiple beds show sudden wilt, to confirm Phytophthora vs. Fusarium or Rhizoctonia."
+          },
+          "references": [
+            {
+              "title": "Gerbera — Diseases and Integrated Management",
+              "source": "TNAU Agritech Portal / ICAR Floriculture Guidelines",
+              "url": "https://agritech.tnau.ac.in/horticulture/horti_flower%20crops_gerbera.html"
+            },
+            {
+              "title": "UC IPM: Phytophthora Root and Crown Rot on Ornamentals",
+              "source": "University of California Statewide IPM Program",
+              "url": "https://ipm.ucanr.edu/PMG/PESTNOTES/pn74133.html"
+            }
+          ]
+        },
+        {
+          "id": "gerbera-leaf-spot",
+          "name": "Alternaria Leaf Spot",
+          "aliases": [
+            "leaf spot",
+            "alternaria leaf spot",
+            "gerbera leaf spot",
+            "alternaria alternata",
+            "cercospora leaf spot"
+          ],
+          "scientific_name": "Alternaria alternata",
+          "category": "Fungal",
+          "severity": "Moderate",
+          "severity_level": "Moderate",
+          "severity_explanation": "Leaf spot degrades foliage quality and, when spots merge under prolonged leaf wetness, causes severe blighting and reduced flower productivity.",
+          "description": "Alternaria leaf spot causes circular to irregular dark brown or black spots on gerbera leaves, often bordered by yellow halos that merge into larger blighted patches.",
+          "overview": {
+            "what_is_it": "A foliar fungal disease of gerbera caused primarily by Alternaria alternata (and occasionally Cercospora or Septoria species) favored by prolonged leaf moisture.",
+            "causal_agent": "Alternaria alternata.",
+            "affected_parts": [
+              "Mature and lower leaves",
+              "Younger foliage in severe outbreaks",
+              "Petioles"
+            ],
+            "spread_mechanism": "Conidia spread via splashing water, humid air currents, and handling wet plants, persisting on old crop debris between seasons."
+          },
+          "causes": [
+            "Prolonged moisture films on leaves from overhead sprinklers or dripping condensation",
+            "Warm, humid polyhouse or open-field monsoon conditions",
+            "Old spotted foliage left on plants and bed surfaces"
+          ],
+          "symptoms": [
+            "Small circular to irregular dark brown or black spots scattered across leaf blades",
+            "Yellow (chlorotic) halos encircling expanding necrotic spots",
+            "Concentric ring patterns inside larger brown lesions (characteristic of Alternaria)",
+            "Coalescing lesions leading to leaf blighting, scorching, and premature leaf senescence"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "Pick off spotted older leaves promptly and clear fallen leaves from the beds.",
+              "Switch away from overhead irrigation so leaves remain dry."
+            ],
+            "infected_parts_management": [
+              "Collect and destroy pruned spotted foliage outside the production house.",
+              "Avoid working among plants while leaves are wet."
+            ],
+            "cultural_practices": [
+              "Improve horizontal airflow and reduce excess shade humidity.",
+              "Maintain balanced fertilization so leaves do not weaken from nutrient deficiency."
+            ],
+            "biological_options": [
+              "Preventive bio-fungicides such as Bacillus subtilis or Trichoderma foliar formulations may assist in suppressing early lesion spread alongside strict moisture control."
+            ],
+            "chemical_options": [
+              "ICAR and extension floriculture guidance identifies timely foliar protectant or systemic fungicides labeled for ornamental leaf spots (such as mancozeb or extension-recommended triazole/combination products) when spotting begins.",
+              "Always verify label registration for gerbera/ornamentals, follow label rates and safety intervals, rotate FRAC groups, and consult local agricultural guidance."
+            ],
+            "application_instructions": [
+              "Ensure uniform coverage of upper and lower leaf surfaces on newly emerging foliage.",
+              "Maintain dry foliage intervals and avoid unnecessary spray repetition."
+            ],
+            "precautions": [
+              "Follow product label precautions, worker re-entry intervals, and FRAC rotation recommendations."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Irrigate strictly via drip lines at the root zone; avoid overhead sprinkling.",
+            "soil_management": "Keep bed surfaces well-drained and free of old leaf litter.",
+            "plant_spacing": "Space plants cleanly to ensure rapid leaf drying.",
+            "sunlight_and_ventilation": "Ensure adequate polyhouse ventilation and prevent roof condensation drips.",
+            "hygiene_and_sanitation": "Perform regular removal of senescing lower leaves and sanitize pruning shears.",
+            "regular_inspection": "Inspect lower mature leaves weekly during warm, humid periods.",
+            "preventive_practices": "Maintain vigorous, balanced plant nutrition and clean polyhouse perimeters."
+          },
+          "additional_info": {
+            "favourable_conditions": "Warm temperatures (22°C–30°C) combined with extended leaf wetness or high humidity.",
+            "risk_factors": [
+              "Overhead misting or rainy monsoon humidity",
+              "Dense unpruned lower foliage",
+              "Plant stress from nutrient imbalance"
+            ],
+            "mistakes_to_avoid": [
+              "Overhead watering late in the afternoon",
+              "Leaving old spotted basal leaves resting on wet soil"
+            ],
+            "when_to_consult_expert": "Consult an agricultural extension officer or diagnostic lab if leaf spots continue spreading rapidly to young heart leaves or flower petals."
+          },
+          "references": [
+            {
+              "title": "ICAR Research Complex / Floriculture Leaf Spot Management",
+              "source": "Indian Council of Agricultural Research (ICAR)",
+              "url": "https://icar.org.in/"
+            },
+            {
+              "title": "Gerbera Cultivation and Disease Management",
+              "source": "Centurion University / ICAR Floriculture Compendium",
+              "url": "https://agritech.tnau.ac.in/horticulture/horti_flower%20crops_gerbera.html"
+            }
+          ]
+        },
+        {
+          "id": "gerbera-healthy",
+          "name": "Healthy",
+          "aliases": [
+            "healthy",
+            "gerbera healthy",
+            "no disease",
+            "normal"
+          ],
+          "scientific_name": "N/A — Healthy Plant Tissue",
+          "category": "Healthy",
+          "severity": "Low",
+          "severity_level": "Low",
+          "severity_explanation": "No disease symptoms detected by the model. Continue routine polyhouse hygiene and balanced drip fertigation.",
+          "description": "The analyzed gerbera tissue appears healthy with no visible powdery mildew, Botrytis, leaf spot, or crown-rot symptoms detected.",
+          "overview": {
+            "what_is_it": "Healthy gerbera foliage or bloom tissue free of visible fungal or oomycete infection markers.",
+            "causal_agent": "None detected.",
+            "affected_parts": [
+              "None — inspected foliage appears healthy"
+            ],
+            "spread_mechanism": "Not applicable."
+          },
+          "causes": [
+            "No disease pathogen detected in the submitted image"
+          ],
+          "symptoms": [
+            "No active disease symptoms detected (healthy leaf coloration and intact tissue)"
+          ],
+          "treatment": {
+            "immediate_actions": [
+              "No curative treatment required.",
+              "Continue balanced drip irrigation and ventilation practices."
+            ],
+            "infected_parts_management": [
+              "Trim only old yellowing outer leaves routinely to keep the crown ventilated."
+            ],
+            "cultural_practices": [
+              "Keep the gerbera crown slightly elevated above dry bed surfaces."
+            ],
+            "biological_options": [
+              "Not needed unless local humidity pressure rises."
+            ],
+            "chemical_options": [
+              "Do not apply unnecessary preventive fungicides on healthy dry plants."
+            ],
+            "application_instructions": [
+              "Monitor regularly and apply protection only when justified by scouting or risk forecasts."
+            ],
+            "precautions": [
+              "Inspect root zones and lower leaves regularly for early signs of dampness or spotting."
+            ]
+          },
+          "prevention": {
+            "watering_practices": "Irrigate via root-zone drip early in the day without wetting leaves.",
+            "soil_management": "Maintain well-aerated raised beds and balanced fertigation.",
+            "plant_spacing": "Keep adequate space between rosettes.",
+            "sunlight_and_ventilation": "Vent polyhouses smoothly to avoid high humidity pockets.",
+            "hygiene_and_sanitation": "Remove spent stalks cleanly and clear fallen debris.",
+            "regular_inspection": "Scout leaf undersides and plant crowns weekly.",
+            "preventive_practices": "Keep incoming planting material clean and quarantined before transplanting."
+          },
+          "additional_info": {
+            "favourable_conditions": "Well-drained raised beds, moderate humidity, and clean airflow support strong gerbera blooms.",
+            "risk_factors": [
+              "Crown waterlogging or sudden high nighttime humidity can still create risk later"
+            ],
+            "mistakes_to_avoid": [
+              "Overwatering healthy beds"
+            ],
+            "when_to_consult_expert": "If plants begin wilting despite moist soil or spots appear on other leaves, upload a clear close-up of the affected part or consult a local floriculture advisor."
+          },
+          "references": [
+            {
+              "title": "Gerbera Crop Protection Guidelines",
+              "source": "TNAU Agritech Portal — Horticulture",
+              "url": "https://agritech.tnau.ac.in/horticulture/horti_flower%20crops_gerbera.html"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

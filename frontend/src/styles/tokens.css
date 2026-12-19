@@ -1,0 +1,75 @@
+:root {
+  /* Botanical Color System */
+  --color-forest-950: #0f2419;
+  --color-forest-900: #163324;
+  --color-forest-800: #1e4230;
+  --color-forest-700: #28563f;
+
+  --color-sage-600: #4d7058;
+  --color-sage-500: #688b72;
+  --color-sage-300: #b8ccb9;
+  --color-sage-100: #e5ede6;
+  --color-sage-50: #f1f5f1;
+
+  --color-cream-100: #f7f5ef;
+  --color-cream-200: #eee9de;
+  --color-white: #ffffff;
+
+  /* Semantic Tokens */
+  --bg-page: var(--color-cream-100);
+  --bg-surface: var(--color-white);
+  --bg-surface-muted: var(--color-cream-200);
+  --bg-tint: var(--color-sage-50);
+
+  --text-primary: #13251b;
+  --text-secondary: #42564a;
+  --text-muted: #65786c;
+  --text-on-dark: #f7f5ef;
+  --text-on-dark-muted: rgba(247, 245, 239, 0.78);
+
+  --border-subtle: rgba(22, 51, 36, 0.1);
+  --border-medium: rgba(22, 51, 36, 0.18);
+
+  /* Natural Gradients */
+  --gradient-hero: linear-gradient(
+    145deg,
+    #f7f5ef 0%,
+    #f1f5f0 52%,
+    #e6eee6 100%
+  );
+  --gradient-forest: linear-gradient(135deg, #163324 0%, #244d38 100%);
+  --gradient-sage-card: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(241, 245, 241, 0.85) 100%
+  );
+
+  /* Typography */
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
+
+  /* Elevation */
+  --shadow-sm: 0 2px 8px rgba(15, 36, 25, 0.05);
+  --shadow-md: 0 12px 32px -8px rgba(15, 36, 25, 0.09),
+    0 4px 12px -2px rgba(15, 36, 25, 0.04);
+  --shadow-lg: 0 24px 48px -12px rgba(15, 36, 25, 0.14),
+    0 8px 20px -6px rgba(15, 36, 25, 0.06);
+
+  /* Radii */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-pill: 9999px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-fast: 180ms var(--ease-out);
+  --transition-base: 300ms var(--ease-out);
+  --transition-slow: 550ms var(--ease-out);
+
+  /* Layout */
+  --container-max: 1200px;
+  --nav-height: 76px;
+}
