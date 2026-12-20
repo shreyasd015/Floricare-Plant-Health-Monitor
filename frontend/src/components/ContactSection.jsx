@@ -1,7 +1,10 @@
+import { useLanguage } from '../context/useLanguage'
 import { ArrowRightIcon } from './Icons'
 import './ContactSection.css'
 
 export default function ContactSection() {
+  const { t } = useLanguage()
+
   const scrollToFlowers = () => {
     const el = document.getElementById('choose-flower')
     if (el) {
@@ -14,13 +17,14 @@ export default function ContactSection() {
       <div className="container">
         <div className="contact-banner">
           <div className="contact-banner__copy">
-            <span className="contact-banner__eyebrow">Get Started</span>
+            <span className="contact-banner__eyebrow">
+              {t('contactSection.eyebrow')}
+            </span>
             <h2 className="contact-banner__title">
-              Ready to elevate Rose and Gerbera health?
+              {t('contactSection.title')}
             </h2>
             <p className="contact-banner__desc">
-              Begin by choosing your crop module or reach out to the FloriCare
-              team for greenhouse deployment and research collaborations.
+              {t('contactSection.description')}
             </p>
           </div>
 
@@ -30,14 +34,14 @@ export default function ContactSection() {
               className="btn contact-banner__primary"
               onClick={scrollToFlowers}
             >
-              <span>Choose Your Flower</span>
+              <span>{t('contactSection.cta')}</span>
               <ArrowRightIcon size={17} />
             </button>
             <a
               href="mailto:contact@floricare.ai"
               className="btn contact-banner__secondary"
             >
-              contact@floricare.ai
+              {t('contactSection.emailCta')}
             </a>
           </div>
         </div>

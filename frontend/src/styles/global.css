@@ -188,3 +188,36 @@ ol {
     transition-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111b15 !important;
+    font-family: var(--font-sans);
+  }
+
+  .navbar,
+  .footer,
+  .flori-chat,
+  .detection-page__topbar,
+  .detection-header,
+  .screen-only {
+    display: none !important;
+  }
+
+  .detection-page {
+    background: #ffffff !important;
+    padding: 0 !important;
+    min-height: auto !important;
+  }
+
+  .container {
+    max-width: 100% !important;
+    padding-inline: 0 !important;
+  }
+}

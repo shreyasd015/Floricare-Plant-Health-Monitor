@@ -1,8 +1,11 @@
 import heroBotanicalImg from '../assets/hero-botanical.jpg'
+import { useLanguage } from '../context/useLanguage'
 import { ArrowRightIcon, CheckDotIcon } from './Icons'
 import './HeroSection.css'
 
 export default function HeroSection() {
+  const { dict, t } = useLanguage()
+
   const scrollToSection = (id) => {
     const el = document.getElementById(id)
     if (el) {
@@ -17,16 +20,12 @@ export default function HeroSection() {
         <div className="hero__content animate-fade-up">
           <div className="hero__pill">
             <span className="hero__pill-dot" aria-hidden="true" />
-            <span>Precision Floriculture Intelligence</span>
+            <span>{t('hero.pill')}</span>
           </div>
 
-          <h1 className="hero__title">Grow Healthier. Bloom Better.</h1>
+          <h1 className="hero__title">{t('hero.title')}</h1>
 
-          <p className="hero__subtitle">
-            Experience smarter flower cultivation with AI-powered disease
-            detection, intelligent plant monitoring and actionable care
-            recommendations.
-          </p>
+          <p className="hero__subtitle">{t('hero.subtitle')}</p>
 
           <div className="hero__cta-group">
             <button
@@ -34,7 +33,7 @@ export default function HeroSection() {
               className="btn btn-primary"
               onClick={() => scrollToSection('choose-flower')}
             >
-              <span>Explore Plant Care</span>
+              <span>{t('hero.ctaPrimary')}</span>
               <ArrowRightIcon size={17} />
             </button>
 
@@ -43,23 +42,17 @@ export default function HeroSection() {
               className="btn btn-secondary"
               onClick={() => scrollToSection('about')}
             >
-              Discover FloriCare
+              {t('hero.ctaSecondary')}
             </button>
           </div>
 
-          <ul className="hero__highlights" aria-label="Platform highlights">
-            <li>
-              <CheckDotIcon />
-              <span>Dedicated to Rose &amp; Gerbera</span>
-            </li>
-            <li>
-              <CheckDotIcon />
-              <span>Computer-Vision Diagnostics</span>
-            </li>
-            <li>
-              <CheckDotIcon />
-              <span>Continuous Greenhouse Telemetry</span>
-            </li>
+          <ul className="hero__highlights" aria-label={t('hero.highlightsAria')}>
+            {(dict.hero?.highlights || []).map((item) => (
+              <li key={item}>
+                <CheckDotIcon />
+                <span>{item}</span>
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -67,20 +60,28 @@ export default function HeroSection() {
           <div className="hero__frame">
             <img
               src={heroBotanicalImg}
-              alt="Healthy Rose and Gerbera flowers cultivated in a sunlit botanical greenhouse"
+              alt={t('hero.imageAlt')}
               className="hero__image"
               fetchPriority="high"
               decoding="async"
             />
             <div className="hero__caption-card">
               <div className="hero__caption-metric">
-                <span className="hero__caption-label">Active Crops</span>
-                <strong className="hero__caption-value">Rose &amp; Gerbera</strong>
+                <span className="hero__caption-label">
+                  {t('hero.activeCropsLabel')}
+                </span>
+                <strong className="hero__caption-value">
+                  {t('hero.activeCropsValue')}
+                </strong>
               </div>
               <div className="hero__caption-divider" aria-hidden="true" />
               <div className="hero__caption-metric">
-                <span className="hero__caption-label">Monitoring Focus</span>
-                <strong className="hero__caption-value">Leaf &amp; Climate AI</strong>
+                <span className="hero__caption-label">
+                  {t('hero.monitoringFocusLabel')}
+                </span>
+                <strong className="hero__caption-value">
+                  {t('hero.monitoringFocusValue')}
+                </strong>
               </div>
             </div>
           </div>

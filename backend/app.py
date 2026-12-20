@@ -6,6 +6,8 @@ import logging
 import os
 import sys
 import time
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -41,8 +43,16 @@ from backend.services.ai_vision import (  # noqa: E402
 from backend.services.chat_ai import FloriCareChatService  # noqa: E402
 from backend.services.chat_db import ChatDatabase, ChatDatabaseError  # noqa: E402
 from backend.services.disease_catalog import DiseaseCatalog  # noqa: E402
+from backend.services.report_translator import (  # noqa: E402
+    SUPPORTED_LANGUAGES,
+    ReportTranslatorService,
+)
 
 MAX_CHAT_MESSAGE_CHARS = 2000
+TRANSLATION_NOTICE = (
+    "AI-translated from the verified English profile — always verify "
+    "pesticide/treatment labels before use."
+)
 
 if not logging.getLogger().handlers:
     logging.basicConfig(
@@ -100,6 +110,8 @@ def _build_disease_payload(
     ai_observations: dict[str, Any] | None = None,
     preliminary_disclaimer: str | None = None,
     detection_source: str | None = None,
+    report_id: str | None = None,
+    analyzed_at: str | None = None,
 ) -> dict[str, Any]:
     is_healthy = (disease.get("category") or "").lower() == "healthy"
     treatment_details = disease.get("treatment", {})
@@ -116,6 +128,9 @@ def _build_disease_payload(
 
     return {
         "success": True,
+        "report_id": report_id or str(uuid.uuid4()),
+        "analyzed_at": analyzed_at
+        or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "flower": flower_name,
         "flower_identified_by_model": flower_identified_by_model,
         "disease": disease["name"],
@@ -455,6 +470,7 @@ def create_app(
     vision_service: GeminiVisionService | None = None,
     chat_db: ChatDatabase | None = None,
     chat_service: FloriCareChatService | None = None,
+    translator_service: ReportTranslatorService | None = None,
 ) -> Flask:
     load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
@@ -480,6 +496,7 @@ def create_app(
     active_catalog = catalog or DiseaseCatalog()
     active_chat_db = chat_db or ChatDatabase()
     active_chat_ai = chat_service or FloriCareChatService(catalog=active_catalog)
+    active_translator = translator_service or ReportTranslatorService()
 
     def _active_model_status() -> dict[str, Any]:
         if active_vision.is_configured:
@@ -535,23 +552,90 @@ def create_app(
             )
 
         flower_meta = active_catalog.get_flower_metadata(flower_name)
+        lang = (request.args.get("lang") or "en").strip().lower()
+        localized_catalog = None
+        if lang in {"kn", "hi", "mr"}:
+            catalog_cache_id = f"catalog:{flower_meta['flower_name'].lower()}"
+            try:
+                cached_cat = active_chat_db.get_cached_translation(catalog_cache_id, lang)
+            except ChatDatabaseError:
+                cached_cat = None
+
+            if cached_cat is not None:
+                localized_catalog = cached_cat.get("translated_report")
+            elif active_translator.is_configured:
+                try:
+                    translated_cat = active_translator.translate_catalog_list(
+                        flower_name=flower_meta["flower_name"],
+                        flower_scientific_name=flower_meta["scientific_name"],
+                        diseases=diseases,
+                        target_language=lang,
+                    )
+                    localized_catalog = translated_cat
+                    if not active_translator.find_script_leaks(translated_cat):
+                        try:
+                            active_chat_db.save_cached_translation(
+                                catalog_cache_id, lang, translated_cat
+                            )
+                        except ChatDatabaseError:
+                            logger.warning(
+                                "Failed to cache catalog translation (%s, %s)",
+                                catalog_cache_id,
+                                lang,
+                            )
+                except Exception as exc:
+                    logger.warning(
+                        "Catalog translation fallback to English (flower=%s, lang=%s, %s)",
+                        flower_meta["flower_name"],
+                        lang,
+                        type(exc).__name__,
+                    )
+
+        translated_items = (
+            localized_catalog.get("diseases", [])
+            if isinstance(localized_catalog, dict)
+            else []
+        )
+
+        response_diseases = []
+        for idx, d in enumerate(diseases):
+            t_item = (
+                translated_items[idx]
+                if idx < len(translated_items) and isinstance(translated_items[idx], dict)
+                else {}
+            )
+            response_diseases.append(
+                {
+                    "id": d["id"],
+                    "disease_key": d["name"],
+                    "name": t_item.get("name") or d["name"],
+                    "scientific_name": t_item.get("scientific_name")
+                    or d.get("scientific_name"),
+                    "category": t_item.get("category") or d.get("category"),
+                    "severity": t_item.get("severity") or d.get("severity"),
+                    "description": t_item.get("description") or d.get("description"),
+                }
+            )
+
         return jsonify(
             {
                 "success": True,
+                "language": lang if localized_catalog else "en",
                 "flower": flower_meta["flower_name"],
-                "scientific_name": flower_meta["scientific_name"],
-                "count": len(diseases),
-                "diseases": [
-                    {
-                        "id": d["id"],
-                        "name": d["name"],
-                        "scientific_name": d.get("scientific_name"),
-                        "category": d.get("category"),
-                        "severity": d.get("severity"),
-                        "description": d.get("description"),
-                    }
-                    for d in diseases
-                ],
+                "flower_label": (
+                    localized_catalog.get("flower")
+                    if isinstance(localized_catalog, dict)
+                    else None
+                )
+                or flower_meta["flower_name"],
+                "scientific_name": (
+                    localized_catalog.get("scientific_name")
+                    if isinstance(localized_catalog, dict)
+                    else None
+                )
+                or flower_meta["scientific_name"],
+                "count": len(response_diseases),
+                "diseases": response_diseases,
             }
         )
 
@@ -1008,6 +1092,10 @@ def create_app(
                 500,
             )
 
+        language = str(payload.get("language") or "en").strip().lower()
+        if language not in SUPPORTED_LANGUAGES:
+            language = "en"
+
         try:
             reply_text = active_chat_ai.generate_reply(
                 flower=flower_name,
@@ -1015,6 +1103,7 @@ def create_app(
                 detection_context=detection_context,
                 history_messages=history_messages,
                 user_message=user_message,
+                language=language,
             )
         except (
             VisionNotConfiguredError,
@@ -1065,6 +1154,269 @@ def create_app(
                 "disease_name": disease_name,
                 "reply": reply_text,
                 "created_at": assistant_row["created_at"],
+            }
+        )
+
+    @app.get("/api/checklist/<report_id>")
+    def get_checklist(report_id: str):
+        clean_id = report_id.strip()
+        if not clean_id or len(clean_id) > 128:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_REPORT_ID",
+                        "message": "Invalid report ID.",
+                    }
+                ),
+                400,
+            )
+        try:
+            items = active_chat_db.get_checklist_progress(clean_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to load checklist progress.",
+                    }
+                ),
+                500,
+            )
+        return jsonify({"success": True, "report_id": clean_id, "items": items})
+
+    @app.post("/api/checklist/<report_id>")
+    def update_checklist_item(report_id: str):
+        clean_id = report_id.strip()
+        if not clean_id or len(clean_id) > 128:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_REPORT_ID",
+                        "message": "Invalid report ID.",
+                    }
+                ),
+                400,
+            )
+
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_JSON",
+                        "message": "Request body must be valid JSON.",
+                    }
+                ),
+                400,
+            )
+
+        item_key = str(payload.get("item_key") or "").strip()
+        checked = payload.get("checked")
+        if not item_key or len(item_key) > 128 or not isinstance(checked, bool):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_CHECKLIST_ITEM",
+                        "message": "Checklist update requires a valid 'item_key' and boolean 'checked'.",
+                    }
+                ),
+                400,
+            )
+
+        try:
+            saved = active_chat_db.set_checklist_item(clean_id, item_key, checked)
+            items = active_chat_db.get_checklist_progress(clean_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to save checklist progress.",
+                    }
+                ),
+                500,
+            )
+
+        return jsonify({"success": True, **saved, "items": items})
+
+    @app.post("/api/disease/translate")
+    def translate_disease_report():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_JSON",
+                        "message": "Request body must be valid JSON.",
+                    }
+                ),
+                400,
+            )
+
+        report_id = str(payload.get("report_id") or "").strip()
+        language = str(payload.get("language") or "").strip().lower()
+        report = payload.get("report")
+
+        if not report_id or len(report_id) > 128:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_REPORT_ID",
+                        "message": "A valid 'report_id' is required for report translation.",
+                    }
+                ),
+                400,
+            )
+
+        if language not in SUPPORTED_LANGUAGES:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "UNSUPPORTED_LANGUAGE",
+                        "message": "Supported languages are English (en), Kannada (kn), Hindi (hi), and Marathi (mr).",
+                    }
+                ),
+                400,
+            )
+
+        if (
+            not isinstance(report, dict)
+            or not isinstance(report.get("disease"), str)
+            or not report.get("disease", "").strip()
+        ):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_REPORT",
+                        "message": "A valid diagnosis report object is required.",
+                    }
+                ),
+                400,
+            )
+
+        if language == "en":
+            return jsonify(
+                {
+                    "success": True,
+                    "report_id": report_id,
+                    "language": "en",
+                    "cached": True,
+                    "translation_notice": None,
+                    "translated_report": report,
+                }
+            )
+
+        def _merge_translated_report(
+            src_report: dict[str, Any], translated_fields: dict[str, Any]
+        ) -> dict[str, Any]:
+            orig_refs = src_report.get("references") or []
+            trans_refs = translated_fields.get("references")
+            merged_refs = []
+            if isinstance(orig_refs, list):
+                for idx, orig in enumerate(orig_refs):
+                    if not isinstance(orig, dict):
+                        continue
+                    t_ref = (
+                        trans_refs[idx]
+                        if isinstance(trans_refs, list)
+                        and idx < len(trans_refs)
+                        and isinstance(trans_refs[idx], dict)
+                        else {}
+                    )
+                    merged_refs.append(
+                        {
+                            "title": t_ref.get("title") or orig.get("title", ""),
+                            "source": t_ref.get("source") or orig.get("source", ""),
+                            "url": orig.get("url", ""),
+                        }
+                    )
+
+            return {
+                **src_report,
+                **translated_fields,
+                "report_id": report_id,
+                "flower": src_report.get("flower"),
+                "flower_label": translated_fields.get("flower")
+                or src_report.get("flower"),
+                "scientific_name": translated_fields.get("scientific_name")
+                or src_report.get("scientific_name"),
+                "confidence": src_report.get("confidence"),
+                "references": merged_refs,
+                "severity": src_report.get("severity"),
+                "severity_source": src_report.get("severity_source"),
+                "analyzed_at": src_report.get("analyzed_at"),
+                "image_metadata": src_report.get("image_metadata"),
+            }
+
+        try:
+            cached = active_chat_db.get_cached_translation(report_id, language)
+        except ChatDatabaseError:
+            cached = None
+
+        if cached is not None:
+            merged_cached = _merge_translated_report(
+                report, cached["translated_report"]
+            )
+            return jsonify(
+                {
+                    "success": True,
+                    "report_id": report_id,
+                    "language": language,
+                    "cached": True,
+                    "translation_notice": TRANSLATION_NOTICE,
+                    "translated_report": merged_cached,
+                }
+            )
+
+        try:
+            translated_fields = active_translator.translate_report(report, language)
+        except (
+            VisionNotConfiguredError,
+            VisionRateLimitError,
+            VisionUnavailableError,
+            VisionTimeoutError,
+            VisionInvalidRequestError,
+            VisionNetworkError,
+            VisionServiceError,
+        ) as exc:
+            return _map_vision_error(exc, chat_mode=True)
+
+        merged_report = _merge_translated_report(report, translated_fields)
+
+        remaining_leaks = active_translator.find_script_leaks(translated_fields)
+        if not remaining_leaks:
+            try:
+                active_chat_db.save_cached_translation(
+                    report_id, language, translated_fields
+                )
+            except ChatDatabaseError:
+                logger.warning("Failed to cache translation for report_id=%s", report_id)
+        else:
+            logger.warning(
+                "Skipping SQLite translation cache for report_id=%s (lang=%s) due to residual script leaks: %s",
+                report_id,
+                language,
+                list(remaining_leaks.keys()),
+            )
+
+        return jsonify(
+            {
+                "success": True,
+                "report_id": report_id,
+                "language": language,
+                "cached": False,
+                "translation_notice": TRANSLATION_NOTICE,
+                "translated_report": merged_report,
             }
         )
 

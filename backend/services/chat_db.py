@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "floricare.db"
+TRANSLATION_CACHE_VERSION = "v3_pure_script_fix"
 
 
 class ChatDatabaseError(RuntimeError):
@@ -75,7 +76,37 @@ class ChatDatabase:
 
                 CREATE INDEX IF NOT EXISTS idx_chat_messages_session_id
                     ON chat_messages (session_id, id ASC);
+
+                CREATE TABLE IF NOT EXISTS checklist_progress (
+                    report_id TEXT NOT NULL,
+                    item_key TEXT NOT NULL,
+                    checked INTEGER NOT NULL CHECK (checked IN (0, 1)),
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (report_id, item_key)
+                );
+
+                CREATE TABLE IF NOT EXISTS report_translations (
+                    report_id TEXT NOT NULL,
+                    language TEXT NOT NULL,
+                    cache_version TEXT NOT NULL DEFAULT 'v3_pure_script_fix',
+                    translated_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (report_id, language)
+                );
                 """
+            )
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(report_translations)").fetchall()
+            }
+            if "cache_version" not in cols:
+                conn.execute(
+                    "ALTER TABLE report_translations ADD COLUMN cache_version TEXT NOT NULL DEFAULT 'v1'"
+                )
+            # Invalidate only stale/mixed-script translation rows; preserve chats & checklists
+            conn.execute(
+                "DELETE FROM report_translations WHERE cache_version != ?",
+                (TRANSLATION_CACHE_VERSION,),
             )
 
     @staticmethod
@@ -242,3 +273,80 @@ class ChatDatabase:
                 "DELETE FROM chat_sessions WHERE id = ?", (session_id,)
             )
             return cursor.rowcount > 0
+
+    def get_checklist_progress(self, report_id: str) -> dict[str, bool]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT item_key, checked FROM checklist_progress WHERE report_id = ?",
+                (report_id,),
+            ).fetchall()
+        return {row["item_key"]: bool(row["checked"]) for row in rows}
+
+    def set_checklist_item(
+        self, report_id: str, item_key: str, checked: bool
+    ) -> dict[str, Any]:
+        now = _utc_now_iso()
+        flag = 1 if checked else 0
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO checklist_progress (report_id, item_key, checked, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(report_id, item_key)
+                DO UPDATE SET checked = excluded.checked, updated_at = excluded.updated_at
+                """,
+                (report_id, item_key, flag, now),
+            )
+        return {
+            "report_id": report_id,
+            "item_key": item_key,
+            "checked": bool(flag),
+            "updated_at": now,
+        }
+
+    def get_cached_translation(
+        self,
+        report_id: str,
+        language: str,
+        cache_version: str = TRANSLATION_CACHE_VERSION,
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT translated_json, created_at FROM report_translations "
+                "WHERE report_id = ? AND language = ? AND cache_version = ?",
+                (report_id, language, cache_version),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            payload = json.loads(row["translated_json"])
+        except json.JSONDecodeError:
+            return None
+        return {
+            "translated_report": payload,
+            "created_at": row["created_at"],
+            "cache_version": cache_version,
+        }
+
+    def save_cached_translation(
+        self,
+        report_id: str,
+        language: str,
+        translated_report: dict[str, Any],
+        cache_version: str = TRANSLATION_CACHE_VERSION,
+    ) -> None:
+        now = _utc_now_iso()
+        serialized = json.dumps(translated_report, ensure_ascii=False)
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO report_translations (report_id, language, cache_version, translated_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(report_id, language)
+                DO UPDATE SET
+                    cache_version = excluded.cache_version,
+                    translated_json = excluded.translated_json,
+                    created_at = excluded.created_at
+                """,
+                (report_id, language, cache_version, serialized, now),
+            )

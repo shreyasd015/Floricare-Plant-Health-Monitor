@@ -62,6 +62,7 @@ class _RecordingChatService(FloriCareChatService):
         detection_context,
         history_messages,
         user_message: str,
+        language: str = "en",
     ) -> str:
         self.calls.append(
             {

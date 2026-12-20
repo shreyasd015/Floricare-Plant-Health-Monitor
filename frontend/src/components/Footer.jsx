@@ -1,17 +1,19 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { useLanguage } from '../context/useLanguage'
 import { FloriCareMark } from './Icons'
 import './Footer.css'
 
 const FOOTER_LINKS = [
-  { label: 'Home', targetId: 'home' },
-  { label: 'About', targetId: 'about' },
-  { label: 'Features', targetId: 'choose-flower' },
-  { label: 'Contact', targetId: 'contact' },
+  { key: 'home', targetId: 'home' },
+  { key: 'about', targetId: 'about' },
+  { key: 'features', targetId: 'choose-flower' },
+  { key: 'contact', targetId: 'contact' },
 ]
 
 export default function Footer() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { t } = useLanguage()
 
   const handleLinkClick = (targetId) => {
     if (location.pathname !== '/') {
@@ -37,18 +39,16 @@ export default function Footer() {
           <Link to="/" className="footer__brand">
             <FloriCareMark size={32} />
             <span className="footer__wordmark">
-              Flori<span>Care</span>
+              {t('nav.brandFirst')}
+              <span>{t('nav.brandSecond')}</span>
             </span>
           </Link>
-          <p className="footer__desc">
-            AI-based plant health monitoring and disease detection platform
-            purpose-built for Rose and Gerbera cultivation.
-          </p>
+          <p className="footer__desc">{t('footer.description')}</p>
         </div>
 
         <div className="footer__nav-cols">
           <div className="footer__col">
-            <h3 className="footer__col-title">Navigation</h3>
+            <h3 className="footer__col-title">{t('footer.navHeading')}</h3>
             <ul className="footer__list">
               {FOOTER_LINKS.map((item) => (
                 <li key={item.targetId}>
@@ -57,7 +57,7 @@ export default function Footer() {
                     className="footer__link"
                     onClick={() => handleLinkClick(item.targetId)}
                   >
-                    {item.label}
+                    {t(`nav.${item.key}`)}
                   </button>
                 </li>
               ))}
@@ -65,16 +65,16 @@ export default function Footer() {
           </div>
 
           <div className="footer__col">
-            <h3 className="footer__col-title">Cultivation Modules</h3>
+            <h3 className="footer__col-title">{t('footer.modulesHeading')}</h3>
             <ul className="footer__list">
               <li>
                 <Link to="/flower/rose" className="footer__link">
-                  Rose Monitoring
+                  {t('footer.roseMonitoring')}
                 </Link>
               </li>
               <li>
                 <Link to="/flower/gerbera" className="footer__link">
-                  Gerbera Monitoring
+                  {t('footer.gerberaMonitoring')}
                 </Link>
               </li>
             </ul>
@@ -83,10 +83,8 @@ export default function Footer() {
       </div>
 
       <div className="container footer__bottom">
-        <p>© {new Date().getFullYear()} FloriCare. All rights reserved.</p>
-        <p className="footer__tagline">
-          AI-Based Plant Health Monitoring Platform
-        </p>
+        <p>{t('footer.copyright', new Date().getFullYear())}</p>
+        <p className="footer__tagline">{t('footer.tagline')}</p>
       </div>
     </footer>
   )

@@ -42,10 +42,12 @@ export async function fetchApiHealth() {
   }
 }
 
-export async function fetchSupportedDiseases(flowerId) {
+export async function fetchSupportedDiseases(flowerId, lang = 'en') {
   try {
+    const query =
+      lang && lang !== 'en' ? `?lang=${encodeURIComponent(lang)}` : ''
     const response = await fetch(
-      buildUrl(`/api/disease/list/${encodeURIComponent(flowerId)}`),
+      buildUrl(`/api/disease/list/${encodeURIComponent(flowerId)}${query}`),
     )
     const data = await parseJsonSafe(response)
     if (!response.ok || !data?.success) {
@@ -196,6 +198,7 @@ export async function sendChatMessage({
   diseaseName,
   detectionContext = null,
   message,
+  language = 'en',
 }) {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS)
@@ -211,6 +214,7 @@ export async function sendChatMessage({
         disease_name: diseaseName,
         detection_context: detectionContext || undefined,
         message,
+        language,
       }),
       signal: controller.signal,
     })
@@ -272,4 +276,108 @@ export async function deleteChatSession(sessionId) {
       { code: 'NETWORK_ERROR', status: 0 },
     )
   }
+}
+
+export async function fetchChecklistProgress(reportId) {
+  try {
+    const response = await fetch(
+      buildUrl(`/api/checklist/${encodeURIComponent(reportId)}`),
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to load checklist progress.',
+        { code: data?.error_code || 'CHECKLIST_LOAD_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while loading checklist state.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function saveChecklistItem(reportId, itemKey, checked) {
+  try {
+    const response = await fetch(
+      buildUrl(`/api/checklist/${encodeURIComponent(reportId)}`),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_key: itemKey, checked: Boolean(checked) }),
+      },
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to save checklist step.',
+        { code: data?.error_code || 'CHECKLIST_SAVE_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while saving checklist progress.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+const TRANSLATE_TIMEOUT_MS = 35000
+
+export async function translateDiseaseReport({ reportId, language, report }) {
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), TRANSLATE_TIMEOUT_MS)
+
+  let response
+  try {
+    response = await fetch(buildUrl('/api/disease/translate'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        report_id: reportId,
+        language,
+        report,
+      }),
+      signal: controller.signal,
+    })
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw new ApiRequestError(
+        'Report translation timed out after 35 seconds. Showing the verified English report instead.',
+        { code: 'timeout', status: 504 },
+      )
+    }
+    throw new ApiRequestError(
+      'Unable to reach the translation service. Showing the verified English report instead.',
+      { code: 'network_error', status: 0 },
+    )
+  } finally {
+    clearTimeout(timeoutId)
+  }
+
+  const data = await parseJsonSafe(response)
+  if (!data) {
+    throw new ApiRequestError(
+      'The translation server returned an empty response. Showing English report.',
+      { code: 'INVALID_RESPONSE', status: response.status },
+    )
+  }
+
+  if (!response.ok || !data.success) {
+    throw new ApiRequestError(
+      data.message || 'Unable to translate report right now. Showing English report.',
+      {
+        code: data.error_category || data.error_code || 'TRANSLATE_ERROR',
+        status: response.status,
+        payload: data,
+      },
+    )
+  }
+
+  return data
 }

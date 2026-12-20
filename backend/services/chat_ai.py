@@ -35,6 +35,12 @@ logger = logging.getLogger("floricare.chat")
 
 MAX_HISTORY_MESSAGES = 20
 BACKEND_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+CHAT_LANGUAGE_LABELS = {
+    "en": "English",
+    "kn": "Kannada (ಕನ್ನಡ)",
+    "hi": "Hindi (हिन्दी)",
+    "mr": "Marathi (मराठी)",
+}
 
 
 class FloriCareChatService:
@@ -111,6 +117,7 @@ class FloriCareChatService:
         flower: str,
         disease_name: str,
         detection_context: dict[str, Any] | None,
+        language: str = "en",
     ) -> str:
         matched = self._catalog.get_disease(disease_name, flower_name=flower)
         verified_block = ""
@@ -158,6 +165,22 @@ class FloriCareChatService:
                     + json.dumps(safe_ctx, ensure_ascii=False)
                 )
 
+        lang_code = (language or "en").strip().lower()
+        lang_label = CHAT_LANGUAGE_LABELS.get(lang_code, "English")
+        script_names = {
+            "kn": "Kannada",
+            "hi": "Devanagari",
+            "mr": "Devanagari",
+        }
+        language_rule = (
+            f"6. Respond 100% in natural, everyday {lang_label} using ONLY {script_names[lang_code]} script. "
+            "Do NOT include English words in parentheses, do NOT write botanical or pathogen scientific names "
+            "in Latin script, and do NOT leave English acronyms (like FRAC, ICAR, KVK, AI, or FloriCare) in A-Z letters—"
+            f"transliterate or express every term naturally in {lang_label}."
+            if lang_code in script_names
+            else "6. Respond clearly in English."
+        )
+
         return (
             "You are FloriCare's agricultural assistant for Rose and Gerbera cultivation.\n"
             f"Active crop: {flower}. Preliminary detected condition: {disease_name}.\n\n"
@@ -170,7 +193,8 @@ class FloriCareChatService:
             "4. Remember details the user shares earlier in this conversation (such as pot vs. field/polyhouse, "
             "watering habits, weather, or location) and tailor follow-up answers accordingly.\n"
             "5. If the user asks unrelated off-topic questions (not about Rose, Gerbera, plant health, or cultivation), "
-            "politely redirect them back to plant care for their detected crop."
+            "politely redirect them back to plant care for their detected crop.\n"
+            f"{language_rule}"
             f"{ctx_block}"
             f"{verified_block}"
         )
@@ -248,12 +272,14 @@ class FloriCareChatService:
         detection_context: dict[str, Any] | None,
         history_messages: list[dict[str, Any]],
         user_message: str,
+        language: str = "en",
     ) -> str:
         client = self._get_client()
         system_instruction = self._build_system_instruction(
             flower=flower,
             disease_name=disease_name,
             detection_context=detection_context,
+            language=language,
         )
         steps = self._build_interaction_steps(history_messages, user_message)
         active_model = self.model_name

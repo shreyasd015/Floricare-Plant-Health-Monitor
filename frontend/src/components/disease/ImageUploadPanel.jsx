@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from 'react'
+import { useLanguage } from '../../context/useLanguage'
 import {
   AlertTriangleIcon,
   ArrowRightIcon,
@@ -19,15 +20,18 @@ const ACCEPTED_MIME_TYPES = new Set([
 const ACCEPTED_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp'])
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
 
-function formatBytes(bytes) {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+function formatBytes(bytes, units) {
+  const bUnit = units?.bytes || 'B'
+  const kbUnit = units?.kb || 'KB'
+  const mbUnit = units?.mb || 'MB'
+  if (bytes < 1024) return `${bytes} ${bUnit}`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} ${kbUnit}`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} ${mbUnit}`
 }
 
-function validateFile(file) {
+function getValidationErrorKey(file) {
   if (!file) {
-    return 'Please select an image file to analyze.'
+    return 'noFile'
   }
 
   const ext = file.name.includes('.')
@@ -37,15 +41,15 @@ function validateFile(file) {
   const extValid = ACCEPTED_EXTENSIONS.has(ext)
 
   if (!mimeValid && !extValid) {
-    return 'Unsupported file format. Please upload a JPG, JPEG, PNG, or WEBP image.'
+    return 'unsupported'
   }
 
   if (file.size === 0) {
-    return 'The selected file is empty or corrupted. Please choose another image.'
+    return 'empty'
   }
 
   if (file.size > MAX_FILE_SIZE_BYTES) {
-    return 'Image exceeds the 10 MB size limit. Please compress or choose a smaller file.'
+    return 'tooLarge'
   }
 
   return null
@@ -53,6 +57,7 @@ function validateFile(file) {
 
 export default function ImageUploadPanel({
   flowerName,
+  flowerLower,
   selectedFile,
   previewUrl,
   isAnalyzing,
@@ -65,18 +70,19 @@ export default function ImageUploadPanel({
 }) {
   const inputId = useId()
   const fileInputRef = useRef(null)
+  const { dict, t, translateError } = useLanguage()
   const [dragActive, setDragActive] = useState(false)
-  const [localError, setLocalError] = useState(null)
+  const [localErrorKey, setLocalErrorKey] = useState(null)
   const [imageDimensions, setImageDimensions] = useState(null)
 
   const handleIncomingFile = (file) => {
     if (!file) return
-    const validationError = validateFile(file)
-    if (validationError) {
-      setLocalError(validationError)
+    const validationKey = getValidationErrorKey(file)
+    if (validationKey) {
+      setLocalErrorKey(validationKey)
       return
     }
-    setLocalError(null)
+    setLocalErrorKey(null)
     setImageDimensions(null)
     onSelectFile(file)
   }
@@ -116,7 +122,13 @@ export default function ImageUploadPanel({
     }
   }
 
-  const activeError = localError || errorInfo?.message
+  const localErrorMessage = localErrorKey
+    ? dict.uploadPanel?.validationErrors?.[localErrorKey] ||
+      t('apiErrors.DEFAULT')
+    : null
+  const apiErrorMessage = errorInfo ? translateError(errorInfo) : null
+  const activeError = localErrorMessage || apiErrorMessage
+
   const isModelNotLoaded = errorInfo?.code === 'MODEL_NOT_LOADED'
   const isLowConfidence = errorInfo?.code === 'LOW_CONFIDENCE'
   const isWarningCode =
@@ -129,46 +141,50 @@ export default function ImageUploadPanel({
     errorInfo?.code === 'REQUEST_TIMEOUT'
   const isModelReady = modelStatus?.ready === true
 
+  const alertTitles = dict.uploadPanel?.alertTitles || {}
   const getAlertTitle = () => {
-    if (isLowConfidence) return 'Image Too Unclear to Identify'
-    if (errorInfo?.code === 'NON_PLANT_IMAGE') return 'No Plant Detected in Image'
-    if (errorInfo?.code === 'FLOWER_MISMATCH') return 'Different Flower Detected'
-    if (errorInfo?.code === 'RATE_LIMITED') return 'AI Service Rate Limit Reached'
-    if (errorInfo?.code === 'AI_UNAVAILABLE') return 'AI Service Temporarily Overloaded'
-    if (errorInfo?.code === 'AI_TIMEOUT' || errorInfo?.code === 'REQUEST_TIMEOUT') {
-      return 'Analysis Request Timed Out'
+    const code = errorInfo?.code
+    if (code && alertTitles[code]) {
+      return alertTitles[code]
     }
-    if (isModelNotLoaded) return 'Image Validated — AI Prediction Inactive'
-    return 'Unable to Complete Analysis'
+    return alertTitles.DEFAULT || t('apiErrors.DEFAULT')
   }
 
   const analyzeButtonLabel = isAnalyzing
     ? isModelReady
-      ? 'Analyzing Image...'
-      : 'Validating Image...'
+      ? t('uploadPanel.analyzingBtn')
+      : t('uploadPanel.validatingBtn')
     : isModelReady
-      ? 'Analyze Image'
-      : 'Validate Image (AI Inactive)'
+      ? t('uploadPanel.analyzeBtn')
+      : t('uploadPanel.validateBtn')
+
+  const tipsList = dict.uploadPanel?.tips || []
+  const units = dict.uploadPanel?.units || {}
+  const pxUnit = units.px || 'px'
 
   return (
-    <section className="upload-panel" aria-label="Plant image upload">
+    <section
+      className="upload-panel"
+      aria-label={t('uploadPanel.sectionAria')}
+    >
       <div className="upload-panel__card">
         <div className="upload-panel__header">
           <div>
             <h2 className="upload-panel__title">
-              Upload {flowerName} Plant Image
+              {t('uploadPanel.title', flowerName)}
             </h2>
             <p className="upload-panel__instruction">
-              For better results, upload a clear photograph of the affected
-              leaf, flower or plant.
+              {t('uploadPanel.instruction')}
             </p>
           </div>
 
           <div className="upload-panel__badges">
             <span className="upload-panel__format-badge">
-              JPG · JPEG · PNG · WEBP
+              {t('uploadPanel.formatsBadge')}
             </span>
-            <span className="upload-panel__format-badge">Max 10 MB</span>
+            <span className="upload-panel__format-badge">
+              {t('uploadPanel.maxSizeBadge')}
+            </span>
           </div>
         </div>
 
@@ -197,19 +213,17 @@ export default function ImageUploadPanel({
                 triggerFilePicker()
               }
             }}
-            aria-label="Drag and drop a plant image here, or press Enter to browse files"
+            aria-label={t('uploadPanel.dropzoneAria')}
           >
             <div className="dropzone__icon">
               <UploadCloudIcon size={30} />
             </div>
             <p className="dropzone__headline">
-              Drag and drop your {flowerName.toLowerCase()} photograph here
+              {t('uploadPanel.dropHeadline', flowerLower || flowerName)}
             </p>
-            <p className="dropzone__subtext">
-              or browse directly from your phone, camera roll, or computer
-            </p>
+            <p className="dropzone__subtext">{t('uploadPanel.dropSubtext')}</p>
             <span className="btn btn-secondary dropzone__browse">
-              Browse Device
+              {t('uploadPanel.browseBtn')}
             </span>
           </div>
         ) : (
@@ -217,7 +231,7 @@ export default function ImageUploadPanel({
             <div className="preview-stage__media">
               <img
                 src={previewUrl}
-                alt={`Uploaded ${flowerName} plant sample preview`}
+                alt={t('uploadPanel.previewAlt', flowerName)}
                 className="preview-stage__img"
                 onLoad={(e) => {
                   setImageDimensions({
@@ -226,9 +240,7 @@ export default function ImageUploadPanel({
                   })
                 }}
                 onError={() => {
-                  setLocalError(
-                    'This image file appears corrupted or unreadable in the browser. Please upload a valid photo.',
-                  )
+                  setLocalErrorKey('corrupted')
                   onRemoveFile()
                 }}
               />
@@ -236,10 +248,10 @@ export default function ImageUploadPanel({
                 <div className="preview-stage__overlay" aria-live="polite">
                   <div className="scanner-ring" aria-hidden="true" />
                   <p className="preview-stage__loading-title">
-                    Analyzing {flowerName} Image...
+                    {t('uploadPanel.analyzingTitle', flowerName)}
                   </p>
                   <p className="preview-stage__loading-sub">
-                    Running AI model inference and retrieving pathology guidance
+                    {t('uploadPanel.analyzingSub')}
                   </p>
                 </div>
               )}
@@ -251,9 +263,9 @@ export default function ImageUploadPanel({
                   {selectedFile?.name}
                 </span>
                 <span className="preview-stage__file-details">
-                  {selectedFile ? formatBytes(selectedFile.size) : ''}
+                  {selectedFile ? formatBytes(selectedFile.size, units) : ''}
                   {imageDimensions
-                    ? ` · ${imageDimensions.width} × ${imageDimensions.height}px`
+                    ? ` · ${imageDimensions.width} × ${imageDimensions.height} ${pxUnit}`
                     : ''}
                 </span>
               </div>
@@ -266,20 +278,20 @@ export default function ImageUploadPanel({
                   disabled={isAnalyzing}
                 >
                   <ReplaceIcon size={16} />
-                  <span>Replace</span>
+                  <span>{t('uploadPanel.replaceBtn')}</span>
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary preview-stage__action-btn preview-stage__action-btn--danger"
                   onClick={() => {
-                    setLocalError(null)
+                    setLocalErrorKey(null)
                     setImageDimensions(null)
                     onRemoveFile()
                   }}
                   disabled={isAnalyzing}
                 >
                   <TrashIcon size={16} />
-                  <span>Remove</span>
+                  <span>{t('uploadPanel.removeBtn')}</span>
                 </button>
               </div>
             </div>
@@ -305,17 +317,18 @@ export default function ImageUploadPanel({
               <p className="upload-alert__message">{activeError}</p>
               {isModelNotLoaded && errorInfo?.image && (
                 <p className="upload-alert__hint">
-                  Verified image metadata: {errorInfo.image.format} ·{' '}
-                  {errorInfo.image.width} × {errorInfo.image.height}px{' '}
-                  {errorInfo.image.color_mode}. Add <code>GEMINI_API_KEY</code>{' '}
-                  in <code>backend/.env</code> to activate live AI vision.
+                  {t(
+                    'uploadPanel.uploadedMeta',
+                    errorInfo.image.format,
+                    errorInfo.image.width,
+                    errorInfo.image.height,
+                    errorInfo.image.color_mode,
+                  )}
                 </p>
               )}
               {isModelNotLoaded && !errorInfo?.image && (
                 <p className="upload-alert__hint">
-                  Configure <code>GEMINI_API_KEY</code> in{' '}
-                  <code>backend/.env</code> and restart the Flask server to
-                  activate live AI vision.
+                  {t('uploadPanel.hintMissingKeyNoImg')}
                 </p>
               )}
               {isModelNotLoaded && onOpenDemoFromAlert && (
@@ -325,7 +338,7 @@ export default function ImageUploadPanel({
                     className="btn btn-secondary upload-alert__demo-btn"
                     onClick={onOpenDemoFromAlert}
                   >
-                    Preview Results Interface (Demo Mode)
+                    {t('uploadPanel.previewDemoBtn')}
                   </button>
                 </div>
               )}
@@ -334,19 +347,13 @@ export default function ImageUploadPanel({
         )}
 
         <div className="upload-panel__footer">
-          <ul className="upload-tips" aria-label="Photography tips">
-            <li>
-              <CheckDotIcon size={15} />
-              <span>Natural daylight without harsh glare</span>
-            </li>
-            <li>
-              <CheckDotIcon size={15} />
-              <span>Sharp focus on leaf spots, mold, or petals</span>
-            </li>
-            <li>
-              <CheckDotIcon size={15} />
-              <span>Single leaf or bloom centered in frame</span>
-            </li>
+          <ul className="upload-tips" aria-label={t('uploadPanel.tipsAria')}>
+            {tipsList.map((tip) => (
+              <li key={tip}>
+                <CheckDotIcon size={15} />
+                <span>{tip}</span>
+              </li>
+            ))}
           </ul>
 
           <button
@@ -363,8 +370,7 @@ export default function ImageUploadPanel({
 
         {modelStatus && !modelStatus.ready && !activeError && (
           <p className="upload-panel__backend-note">
-            Backend connected — add <code>GEMINI_API_KEY</code> in{' '}
-            <code>backend/.env</code> to activate live AI vision analysis.
+            {t('uploadPanel.backendNote')}
           </p>
         )}
       </div>

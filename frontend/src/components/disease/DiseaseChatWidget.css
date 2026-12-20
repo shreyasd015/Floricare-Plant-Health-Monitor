@@ -1,8 +1,8 @@
 .flori-chat {
   position: fixed;
-  right: 1.5rem;
-  bottom: 1.5rem;
-  z-index: 120;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1050;
 }
 
 .flori-chat__fab {
@@ -474,12 +474,18 @@
 
 @media (max-width: 540px) {
   .flori-chat {
-    right: 0.85rem;
-    bottom: 0.85rem;
+    right: 16px;
+    bottom: 16px;
   }
 
   .flori-chat__drawer {
     width: calc(100vw - 1.7rem);
     height: min(76vh, 580px);
+  }
+}
+
+@media print {
+  .flori-chat {
+    display: none !important;
   }
 }

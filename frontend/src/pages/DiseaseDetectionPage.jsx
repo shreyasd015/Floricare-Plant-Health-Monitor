@@ -4,6 +4,7 @@ import DiseaseChatWidget from '../components/disease/DiseaseChatWidget'
 import DiseaseResultsView from '../components/disease/DiseaseResultsView'
 import ImageUploadPanel from '../components/disease/ImageUploadPanel'
 import { ArrowLeftIcon } from '../components/Icons'
+import { useLanguage } from '../context/useLanguage'
 import { getFlowerById } from '../data/flowers'
 import {
   fetchApiHealth,
@@ -14,10 +15,12 @@ import {
 import './DiseaseDetectionPage.css'
 
 function DiseaseDetectionContent({ flower }) {
+  const { language, t } = useLanguage()
   const [selectedFile, setSelectedFile] = useState(null)
   const [previewUrl, setPreviewUrl] = useState('')
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [predictionResult, setPredictionResult] = useState(null)
+  const [translatedReports, setTranslatedReports] = useState({})
   const [errorInfo, setErrorInfo] = useState(null)
 
   const [modelStatus, setModelStatus] = useState(null)
@@ -25,6 +28,10 @@ function DiseaseDetectionContent({ flower }) {
   const [supportedDiseases, setSupportedDiseases] = useState([])
   const [demoDiseaseName, setDemoDiseaseName] = useState('')
   const [isLoadingDemo, setIsLoadingDemo] = useState(false)
+
+  const flowerName = t(`flowers.${flower.id}.name`)
+  const scientificName = t(`flowers.${flower.id}.scientificName`)
+  const flowerLower = language === 'en' ? flowerName.toLowerCase() : flowerName
 
   useEffect(() => {
     return () => {
@@ -49,13 +56,26 @@ function DiseaseDetectionContent({ flower }) {
         setModelStatus(null)
       })
 
-    fetchSupportedDiseases(flower.id)
+    return () => {
+      active = false
+    }
+  }, [flower.id])
+
+  useEffect(() => {
+    let active = true
+
+    fetchSupportedDiseases(flower.id, language)
       .then((data) => {
         if (!active) return
         const list = data.diseases || []
         setSupportedDiseases(list)
         if (list.length > 0) {
-          setDemoDiseaseName(list[0].name)
+          setDemoDiseaseName((prev) => {
+            const matching = list.find(
+              (item) => (item.disease_key || item.name) === prev,
+            )
+            return matching ? prev : list[0].disease_key || list[0].name
+          })
         }
       })
       .catch(() => {
@@ -66,7 +86,7 @@ function DiseaseDetectionContent({ flower }) {
     return () => {
       active = false
     }
-  }, [flower.id])
+  }, [flower.id, language])
 
   const handleSelectFile = (file) => {
     if (previewUrl) {
@@ -76,6 +96,7 @@ function DiseaseDetectionContent({ flower }) {
     setPreviewUrl(URL.createObjectURL(file))
     setErrorInfo(null)
     setPredictionResult(null)
+    setTranslatedReports({})
   }
 
   const handleRemoveFile = () => {
@@ -90,6 +111,7 @@ function DiseaseDetectionContent({ flower }) {
   const handleAnalyzeAnother = () => {
     handleRemoveFile()
     setPredictionResult(null)
+    setTranslatedReports({})
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -97,7 +119,7 @@ function DiseaseDetectionContent({ flower }) {
     if (!selectedFile) {
       setErrorInfo({
         code: 'NO_IMAGE',
-        message: 'Please upload a plant or leaf image before clicking Analyze.',
+        message: t('detectionPage.errorNoImage'),
       })
       return
     }
@@ -114,11 +136,10 @@ function DiseaseDetectionContent({ flower }) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
       setErrorInfo({
-        code: err.code || 'PREDICTION_FAILED',
+        code: err.code || 'DEFAULT',
+        payload: err.payload || null,
         image: err.payload?.image || null,
-        message:
-          err.message ||
-          'Unable to complete analysis right now. Please try again.',
+        message: err.message || t('apiErrors.DEFAULT'),
       })
     } finally {
       setIsAnalyzing(false)
@@ -139,9 +160,9 @@ function DiseaseDetectionContent({ flower }) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
       setErrorInfo({
-        code: err.code || 'DEMO_PREVIEW_FAILED',
-        message:
-          err.message || 'Unable to load the selected disease preview.',
+        code: err.code || 'INFO_ERROR',
+        payload: err.payload || null,
+        message: err.message || t('apiErrors.INFO_ERROR'),
       })
     } finally {
       setIsLoadingDemo(false)
@@ -161,7 +182,7 @@ function DiseaseDetectionContent({ flower }) {
         <div className="detection-page__topbar">
           <Link to={`/flower/${flower.id}`} className="service-page__back-link">
             <ArrowLeftIcon size={16} />
-            <span>Back to {flower.name} Dashboard</span>
+            <span>{t('detectionPage.backDashboard', flowerName)}</span>
           </Link>
 
           <div
@@ -172,46 +193,61 @@ function DiseaseDetectionContent({ flower }) {
                   ? 'backend-status--ready'
                   : 'backend-status--pending'
             }`}
+            title={
+              modelStatus?.ready && modelStatus?.framework
+                ? t('detectionPage.engineTooltip', modelStatus.framework)
+                : undefined
+            }
           >
             <span className="backend-status__dot" aria-hidden="true" />
             <span>
               {backendOnline === null
-                ? 'Checking AI service...'
+                ? t('detectionPage.statusChecking')
                 : backendOnline === false
-                  ? 'Flask Backend Offline'
+                  ? t('detectionPage.statusOffline')
                   : modelStatus?.ready
-                    ? `AI Vision Active (${modelStatus.framework || 'Ready'})`
-                    : 'Backend Online · Add GEMINI_API_KEY'}
+                    ? t('detectionPage.statusReady')
+                    : t('detectionPage.statusPending')}
             </span>
           </div>
         </div>
 
         <header className="detection-header">
           <span className="section-eyebrow">
-            {flower.scientificName} · AI Diagnostics
+            {t('detectionPage.eyebrow', scientificName)}
           </span>
           <h1 className="section-heading">
-            {flower.name} AI Disease Detection
+            {t('detectionPage.title', flowerName)}
           </h1>
           <p className="section-subtitle">
             {predictionResult
-              ? `Diagnostic report and agricultural management guidance for your submitted ${flower.name.toLowerCase()} photograph.`
-              : `Submit a clear photograph of your ${flower.name.toLowerCase()} leaf, bud, or flower to run AI-powered disease detection and view verified care guidance.`}
+              ? t('detectionPage.subtitleResult', flowerLower)
+              : t('detectionPage.subtitleUpload', flowerLower)}
           </p>
         </header>
 
         {predictionResult ? (
           <>
             <DiseaseResultsView
-              flowerId={flower.id}
+              key={
+                predictionResult.report_id ||
+                `${predictionResult.flower}-${predictionResult.disease}`
+              }
               result={predictionResult}
               previewUrl={previewUrl}
+              modelFramework={modelStatus?.framework}
+              onTranslatedResult={(langCode, data) =>
+                setTranslatedReports((prev) => ({ ...prev, [langCode]: data }))
+              }
               onAnalyzeAnother={handleAnalyzeAnother}
             />
             {showDiseaseChat && (
               <DiseaseChatWidget
                 key={`${predictionResult.flower}-${predictionResult.disease}`}
                 result={predictionResult}
+                localizedResult={
+                  language === 'en' ? null : translatedReports[language] || null
+                }
               />
             )}
           </>
@@ -220,25 +256,19 @@ function DiseaseDetectionContent({ flower }) {
             {backendOnline && modelStatus && !modelStatus.ready && supportedDiseases.length > 0 && (
               <section
                 className="demo-panel demo-panel--top"
-                aria-label="Interface testing demo mode"
+                aria-label={t('detectionPage.demoBadge')}
               >
                 <div className="demo-panel__copy">
                   <span className="demo-panel__badge">
-                    Demo Mode · UI Testing Only
+                    {t('detectionPage.demoBadge')}
                   </span>
-                  <h2>Preview Results Interface (No API Key Configured)</h2>
-                  <p>
-                    Real AI prediction activates automatically once{' '}
-                    <code>GEMINI_API_KEY</code> is added to{' '}
-                    <code>backend/.env</code>. Until then, choose any verified{' '}
-                    {flower.name.toLowerCase()} condition below to preview the
-                    4-tab results page.
-                  </p>
+                  <h2>{t('detectionPage.demoTitle')}</h2>
+                  <p>{t('detectionPage.demoDesc', flowerLower)}</p>
                 </div>
 
                 <div className="demo-panel__controls">
                   <label htmlFor="demo-disease-select" className="demo-panel__label">
-                    Condition to Preview
+                    {t('detectionPage.demoSelectLabel')}
                   </label>
                   <div className="demo-panel__row">
                     <select
@@ -249,7 +279,10 @@ function DiseaseDetectionContent({ flower }) {
                       disabled={isLoadingDemo}
                     >
                       {supportedDiseases.map((item) => (
-                        <option key={item.id} value={item.name}>
+                        <option
+                          key={item.id}
+                          value={item.disease_key || item.name}
+                        >
                           {item.name} ({item.category})
                         </option>
                       ))}
@@ -261,8 +294,8 @@ function DiseaseDetectionContent({ flower }) {
                       disabled={!demoDiseaseName || isLoadingDemo}
                     >
                       {isLoadingDemo
-                        ? 'Loading Preview...'
-                        : 'Preview Results UI (Demo Mode)'}
+                        ? t('detectionPage.demoLoadingBtn')
+                        : t('detectionPage.demoLoadBtn')}
                     </button>
                   </div>
                 </div>
@@ -270,7 +303,8 @@ function DiseaseDetectionContent({ flower }) {
             )}
 
             <ImageUploadPanel
-              flowerName={flower.name}
+              flowerName={flowerName}
+              flowerLower={flowerLower}
               selectedFile={selectedFile}
               previewUrl={previewUrl}
               isAnalyzing={isAnalyzing}
@@ -287,14 +321,11 @@ function DiseaseDetectionContent({ flower }) {
             {supportedDiseases.length > 0 && (
               <section
                 className="catalog-preview"
-                aria-label={`${flower.name} pathology reference list`}
+                aria-label={t('detectionPage.catalogAria', flowerName)}
               >
                 <div className="catalog-preview__head">
-                  <h2>{flower.name} Pathology Database Coverage</h2>
-                  <p>
-                    Verified {flower.name.toLowerCase()} conditions documented
-                    in the FloriCare knowledge base:
-                  </p>
+                  <h2>{t('detectionPage.catalogHeading', flowerName)}</h2>
+                  <p>{t('detectionPage.catalogSubtitle', flowerLower)}</p>
                 </div>
 
                 <div className="catalog-preview__grid">
@@ -326,20 +357,23 @@ function DiseaseDetectionContent({ flower }) {
 
 export default function DiseaseDetectionPage() {
   const { flowerId } = useParams()
+  const { t } = useLanguage()
   const flower = getFlowerById(flowerId)
 
   if (!flower) {
     return (
       <main className="detection-page">
         <div className="container detection-page__missing">
-          <span className="section-eyebrow">Unsupported Crop</span>
-          <h1 className="section-heading">Flower module not found</h1>
+          <span className="section-eyebrow">
+            {t('detectionPage.unsupportedEyebrow')}
+          </span>
+          <h1 className="section-heading">{t('detectionPage.notFoundTitle')}</h1>
           <p className="section-subtitle">
-            FloriCare AI Disease Detection currently supports Rose and Gerbera.
+            {t('detectionPage.notFoundSubtitle')}
           </p>
           <Link to="/" className="btn btn-primary detection-page__home-btn">
             <ArrowLeftIcon size={17} />
-            <span>Return to Home</span>
+            <span>{t('detectionPage.returnHome')}</span>
           </Link>
         </div>
       </main>
