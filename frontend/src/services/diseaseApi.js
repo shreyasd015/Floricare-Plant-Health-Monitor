@@ -91,10 +91,14 @@ export async function fetchDiseaseInfo(diseaseName, flowerId) {
 
 const PREDICT_TIMEOUT_MS = 35000
 
-export async function predictPlantDisease({ file, flowerId }) {
+export async function predictPlantDisease({ file, flowerId, plantLabel = '' }) {
   const formData = new FormData()
   formData.append('flower', flowerId)
   formData.append('image', file)
+  const trimmedLabel = typeof plantLabel === 'string' ? plantLabel.trim() : ''
+  if (trimmedLabel) {
+    formData.append('plant_label', trimmedLabel.slice(0, 80))
+  }
 
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), PREDICT_TIMEOUT_MS)
@@ -503,10 +507,27 @@ export async function deleteTreatmentLog(logId) {
   }
 }
 
-export async function fetchScanHistory({ flower = 'all', limit = 50 } = {}) {
+export async function fetchScanHistory({
+  flower = 'all',
+  resultType = 'all',
+  severity = 'all',
+  q = '',
+  dateFrom = '',
+  dateTo = '',
+  sort = 'newest',
+  limit = 200,
+  offset = 0,
+} = {}) {
   const params = new URLSearchParams()
   if (flower) params.set('flower', flower)
+  if (resultType && resultType !== 'all') params.set('result_type', resultType)
+  if (severity && severity !== 'all') params.set('severity', severity)
+  if (q && q.trim()) params.set('q', q.trim())
+  if (dateFrom) params.set('date_from', dateFrom)
+  if (dateTo) params.set('date_to', dateTo)
+  if (sort && sort !== 'newest') params.set('sort', sort)
   if (limit) params.set('limit', String(limit))
+  if (offset) params.set('offset', String(offset))
   try {
     const response = await fetch(buildUrl(`/api/scans?${params.toString()}`))
     const data = await parseJsonSafe(response)
@@ -521,6 +542,61 @@ export async function fetchScanHistory({ flower = 'all', limit = 50 } = {}) {
     if (error instanceof ApiRequestError) throw error
     throw new ApiRequestError(
       'Unable to reach the backend while loading scan history.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function updateScanMetadata(reportId, { plantLabel, isPinned } = {}) {
+  const body = {}
+  if (plantLabel !== undefined) body.plant_label = plantLabel
+  if (isPinned !== undefined) body.is_pinned = Boolean(isPinned)
+
+  try {
+    const response = await fetch(
+      buildUrl(`/api/scans/${encodeURIComponent(reportId)}`),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to update saved scan details.',
+        { code: data?.error_code || 'SCAN_UPDATE_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while updating scan details.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function bulkDeleteScans(payload) {
+  try {
+    const response = await fetch(buildUrl('/api/scans/bulk-delete'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to remove selected scans.',
+        { code: data?.error_code || 'BULK_DELETE_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while clearing scans.',
       { code: 'NETWORK_ERROR', status: 0 },
     )
   }
@@ -568,6 +644,18 @@ export async function deleteSavedScan(reportId) {
       'Unable to reach the backend while deleting saved scan.',
       { code: 'NETWORK_ERROR', status: 0 },
     )
+  }
+}
+
+export function deleteSavedScanKeepalive(reportId) {
+  if (!reportId) return
+  try {
+    fetch(buildUrl(`/api/scans/${encodeURIComponent(reportId)}`), {
+      method: 'DELETE',
+      keepalive: true,
+    }).catch(() => {})
+  } catch {
+    // Ignore keepalive teardown errors cleanly
   }
 }
 

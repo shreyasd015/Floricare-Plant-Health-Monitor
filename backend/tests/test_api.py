@@ -104,15 +104,42 @@ class DiseaseApiTestCase(unittest.TestCase):
 
         rose_list = client.get("/api/disease/list/rose")
         self.assertEqual(rose_list.status_code, 200)
-        rose_names = [d["name"] for d in rose_list.get_json()["diseases"]]
+        rose_items = rose_list.get_json()["diseases"]
+        rose_names = [d["name"] for d in rose_items]
         self.assertIn("Black Spot", rose_names)
         self.assertNotIn("Phytophthora Crown and Root Rot", rose_names)
+        rose_by_id = {d["id"]: d for d in rose_items}
+        self.assertEqual(rose_by_id["rose-black-spot"]["category_key"], "Fungal")
+        self.assertFalse(rose_by_id["rose-black-spot"]["is_healthy"])
+        self.assertIn("leaves", rose_by_id["rose-black-spot"]["affected_part_tags"])
+        self.assertEqual(
+            rose_by_id["rose-rust"]["affected_part_tags"],
+            ["leaves", "stems_canes"],
+        )
+        self.assertTrue(len(rose_by_id["rose-black-spot"]["symptoms"]) > 0)
+        self.assertTrue(bool(rose_by_id["rose-black-spot"]["spread_mechanism"]))
+        self.assertTrue(bool(rose_by_id["rose-black-spot"]["favourable_conditions"]))
+        self.assertTrue(rose_by_id["rose-healthy"]["is_healthy"])
+        self.assertEqual(rose_by_id["rose-healthy"]["affected_part_tags"], [])
+        self.assertEqual(rose_by_id["rose-healthy"]["affected_parts"], [])
 
         gerbera_list = client.get("/api/disease/list/gerbera")
         self.assertEqual(gerbera_list.status_code, 200)
-        gerbera_names = [d["name"] for d in gerbera_list.get_json()["diseases"]]
+        gerbera_items = gerbera_list.get_json()["diseases"]
+        gerbera_names = [d["name"] for d in gerbera_items]
         self.assertIn("Phytophthora Crown and Root Rot", gerbera_names)
         self.assertNotIn("Black Spot", gerbera_names)
+        gerbera_by_id = {d["id"]: d for d in gerbera_items}
+        self.assertEqual(
+            gerbera_by_id["gerbera-powdery-mildew"]["affected_part_tags"][0],
+            "leaves",
+        )
+        self.assertIn(
+            "roots_crown",
+            gerbera_by_id["gerbera-phytophthora-crown-rot"]["affected_part_tags"],
+        )
+        self.assertTrue(gerbera_by_id["gerbera-healthy"]["is_healthy"])
+        self.assertEqual(gerbera_by_id["gerbera-healthy"]["affected_part_tags"], [])
 
         info = client.get("/api/disease/info/Black%20Spot?flower=rose")
         self.assertEqual(info.status_code, 200)

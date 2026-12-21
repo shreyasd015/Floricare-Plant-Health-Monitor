@@ -1057,3 +1057,13 @@
     flex-wrap: wrap;
   }
 }
+
+.playbook-weather-dock {
+  margin-top: 0.25rem;
+}
+
+@media print {
+  .playbook-weather-dock {
+    display: none !important;
+  }
+}

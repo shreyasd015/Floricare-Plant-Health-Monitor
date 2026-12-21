@@ -48,6 +48,8 @@ const BIO_OPT_BY_LANG = {
 function callFnForKey(fn, key, langCode) {
   const [flower, disease, fmt, w, h, colorMode, engine, year, done, total, maxChars] = ARGS_BY_LANG[langCode];
   if (key.endsWith('copyright')) return String(fn(year));
+  if (key.endsWith('lowResolution')) return String(fn(w, h));
+  if (key.endsWith('catalogCountBadge') || key.endsWith('refBarText')) return String(fn(total));
   if (key.endsWith('checklistProgress')) return String(fn(done, total));
   if (key.endsWith('printImageMeta')) return String(fn(fmt, w, h));
   if (key.endsWith('uploadedMeta')) return String(fn(fmt, w, h, colorMode));
@@ -64,6 +66,17 @@ function callFnForKey(fn, key, langCode) {
   if (key.endsWith('shopScriptTemplate') || key.endsWith('nurseryScriptTemplate') || key.endsWith('searchCareTitle')) return String(fn(flower, disease));
   if (key.endsWith('searchOrganicTitle')) return String(fn(flower));
   if (key.endsWith('logButton')) return String(fn(done));
+  if (key.endsWith('hourBlockBadge')) return String(fn(done));
+  if (
+    key.endsWith('deleteSelectedBtn') ||
+    key.endsWith('deleteSelectedConfirmPrompt') ||
+    key.endsWith('clearFilteredOption') ||
+    key.endsWith('clearMissingPhotoOption') ||
+    key.endsWith('clearFilteredConfirm') ||
+    key.endsWith('clearMissingPhotoConfirm') ||
+    key.endsWith('clearAllConfirm') ||
+    key.endsWith('showMoreBtn')
+  ) return String(fn(done));
   if (key.endsWith('FLOWER_MISMATCH')) return String(fn(flower, disease));
   if (key.endsWith('deleteAria')) return String(fn(`${flower} — ${disease}`));
   if (fn.length >= 2) return String(fn(flower, disease));

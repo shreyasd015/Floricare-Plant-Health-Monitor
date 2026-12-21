@@ -10,7 +10,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckDotIcon,
-  CloudSunIcon,
   CopyIcon,
   ExternalLinkIcon,
   LeafIcon,
@@ -961,21 +960,6 @@ export default function TreatmentPlaybook({
                       <span>{playbookLabels.sprayRotationChip}</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={`step3-action-pill ${
-                      openStep3Tool === 'weather' ? 'is-active' : ''
-                    }`}
-                    aria-expanded={openStep3Tool === 'weather'}
-                    onClick={() =>
-                      setOpenStep3Tool((prev) =>
-                        prev === 'weather' ? null : 'weather',
-                      )
-                    }
-                  >
-                    <CloudSunIcon size={14} />
-                    <span>{playbookLabels.sprayWindowChip}</span>
-                  </button>
                 </div>
 
                 {onJumpToOverviewPortals && (
@@ -1113,10 +1097,6 @@ export default function TreatmentPlaybook({
                 </div>
               )}
 
-              {openStep3Tool === 'weather' && (
-                <SprayWindowWidget compact language={reportLanguage} />
-              )}
-
               {!showAllSteps && (
                 <div className="playbook-panel-footer">
                   <button
@@ -1179,6 +1159,11 @@ export default function TreatmentPlaybook({
             ))}
         </div>
       )}
+
+      {/* Live Spray-Window Weather Dock (always at bottom of Treatment playbook, collapsed by default) */}
+      <div className="playbook-weather-dock">
+        <SprayWindowWidget compact collapsible defaultOpen={false} language={reportLanguage} />
+      </div>
 
       {/* 3. Watch & Learn Video Guide Hub (6 Balanced Cards, Audience-Ordered, Flex-Column Fixed) */}
       <section

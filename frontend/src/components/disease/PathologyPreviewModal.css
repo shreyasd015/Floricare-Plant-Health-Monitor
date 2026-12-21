@@ -1,0 +1,293 @@
+.pathology-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1220;
+  background-color: rgba(15, 34, 23, 0.56);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pathology-icon-tile {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.pathology-icon-tile--fungal {
+  background-color: #fdf2ea;
+  color: #a4511b;
+}
+
+.pathology-icon-tile--oomycete {
+  background-color: #edf4fa;
+  color: #1f5c8d;
+}
+
+.pathology-icon-tile--bacterial {
+  background-color: #fdf0ef;
+  color: #9e2d24;
+}
+
+.pathology-icon-tile--viral {
+  background-color: #f6effa;
+  color: #6b3891;
+}
+
+.pathology-icon-tile--healthy {
+  background-color: #e7f4ea;
+  color: #1c5f34;
+}
+
+.pathology-cat-badge {
+  font-size: 0.69rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.2rem 0.56rem;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+.pathology-cat-badge--fungal {
+  background-color: #fdf2ea;
+  color: #964615;
+  border: 1px solid rgba(164, 81, 27, 0.2);
+}
+
+.pathology-cat-badge--oomycete {
+  background-color: #edf4fa;
+  color: #1c5482;
+  border: 1px solid rgba(31, 92, 141, 0.2);
+}
+
+.pathology-cat-badge--bacterial {
+  background-color: #fdf0ef;
+  color: #91271f;
+  border: 1px solid rgba(158, 45, 36, 0.2);
+}
+
+.pathology-cat-badge--viral {
+  background-color: #f6effa;
+  color: #623285;
+  border: 1px solid rgba(107, 56, 145, 0.2);
+}
+
+.pathology-cat-badge--healthy {
+  background-color: #e7f4ea;
+  color: #1c5f34;
+  border: 1px solid rgba(28, 95, 52, 0.22);
+}
+
+.pathology-modal {
+  margin: auto;
+  width: 100%;
+  max-width: 680px;
+  max-height: calc(100dvh - 2rem);
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pathology-modal__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 1.15rem 1.3rem;
+  background: linear-gradient(135deg, #f5faf6 0%, #eef5f0 100%);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.pathology-modal--healthy .pathology-modal__header {
+  background: linear-gradient(135deg, #eaf6ee 0%, #f2f9f4 100%);
+}
+
+.pathology-modal__head-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.pathology-modal__titles {
+  min-width: 0;
+}
+
+.pathology-modal__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.35rem;
+}
+
+.pathology-severity-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.86);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.pathology-modal__titles h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 2vw, 1.48rem);
+  font-weight: 500;
+  color: var(--color-forest-950);
+  line-height: 1.22;
+}
+
+.pathology-modal__sci {
+  margin-top: 0.18rem;
+  font-size: 0.86rem;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.pathology-modal__healthy-sub {
+  margin-top: 0.18rem;
+  font-size: 0.86rem;
+  color: #1c5f34;
+  font-weight: 500;
+}
+
+.pathology-modal__close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border-medium);
+  background-color: var(--color-white);
+  color: var(--color-forest-900);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.pathology-modal__close:hover {
+  background-color: var(--color-forest-900);
+  border-color: var(--color-forest-900);
+  color: var(--color-white);
+}
+
+.pathology-modal__body {
+  padding: 1.15rem 1.3rem 1.35rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  display: grid;
+  gap: 1.05rem;
+}
+
+.pathology-modal__section h3 {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-forest-800);
+  margin-bottom: 0.45rem;
+}
+
+.pathology-modal__summary {
+  font-size: 0.92rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.pathology-modal__list {
+  margin: 0;
+  padding-left: 1.15rem;
+  list-style: disc;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.89rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.pathology-modal__parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.pathology-modal__part-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.7rem;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-sage-50);
+  border: 1px solid rgba(77, 112, 88, 0.18);
+  color: var(--color-forest-900);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.pathology-modal__note-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.7rem;
+}
+
+.pathology-modal__note-card {
+  padding: 0.78rem 0.9rem;
+  border-radius: var(--radius-sm);
+  background-color: #f8fbf9;
+  border: 1px solid var(--border-subtle);
+}
+
+.pathology-modal__note-card strong {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--color-forest-900);
+  margin-bottom: 0.22rem;
+}
+
+.pathology-modal__note-card p {
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 600px) {
+  .pathology-modal-backdrop {
+    padding: 0.65rem;
+  }
+
+  .pathology-modal {
+    max-height: calc(100dvh - 1.3rem);
+  }
+
+  .pathology-modal__header,
+  .pathology-modal__body {
+    padding-inline: 1rem;
+  }
+}
+
+@media print {
+  .pathology-modal-backdrop {
+    display: none !important;
+  }
+}

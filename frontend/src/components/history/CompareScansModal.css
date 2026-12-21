@@ -242,6 +242,18 @@
   color: var(--color-forest-900);
 }
 
+.compare-pane__plant-label {
+  display: inline-block;
+  margin: 0.28rem 0 0;
+  padding: 0.14rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background-color: #eef5f0;
+  border: 1px solid rgba(41, 88, 56, 0.2);
+  color: var(--color-forest-900);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
 .compare-pane__date,
 .compare-pane__stat {
   margin: 0.25rem 0 0;

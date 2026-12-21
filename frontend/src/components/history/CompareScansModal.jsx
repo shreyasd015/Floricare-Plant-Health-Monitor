@@ -134,6 +134,9 @@ export default function CompareScansModal({
                 ? t('history.needsLookBadge')
                 : scan.condition_name}
             </h4>
+            {scan.plant_label && (
+              <p className="compare-pane__plant-label">{scan.plant_label}</p>
+            )}
             <p className="compare-pane__date">
               {formatCompareDate(scan.created_at, locale)}
             </p>
@@ -315,3 +318,4 @@ export default function CompareScansModal({
     </div>
   )
 }
+

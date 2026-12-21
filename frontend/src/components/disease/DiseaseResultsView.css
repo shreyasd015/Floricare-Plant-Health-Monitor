@@ -2585,6 +2585,7 @@
   .urgent-help-bar,
   .overview-next-bar,
   .symptoms-next-bar,
+  .treatment-next-bar,
   .prevention-header-strip__cta,
   .prevention-next-bar,
   .checklist-next-bar,
@@ -3477,6 +3478,14 @@
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+.overview-next-bar--end-only {
+  justify-content: flex-end;
+}
+
+.overview-next-bar__next--end {
+  margin-left: auto;
 }
 
 @media (max-width: 900px) {

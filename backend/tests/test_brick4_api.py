@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from PIL import Image
@@ -445,6 +448,376 @@ class Brick4ApiTestCase(unittest.TestCase):
         self.assertTrue(off_json["unavailable"])
         self.assertEqual(off_json["error_code"], "WEATHER_UNAVAILABLE")
 
+    def test_best_spray_window_matches_full_consecutive_green_run(self):
+        payload = {
+            "latitude": 18.52,
+            "longitude": 73.86,
+            "timezone": "Asia/Kolkata",
+            "current": {
+                "time": "2026-12-22T06:00",
+                "temperature_2m": 19.0,
+                "relative_humidity_2m": 70,
+                "precipitation": 0.0,
+                "wind_speed_10m": 5.0,
+            },
+            "hourly": {
+                "time": [
+                    "2026-12-22T06:00",
+                    "2026-12-22T07:00",
+                    "2026-12-22T08:00",
+                    "2026-12-22T09:00",
+                    "2026-12-22T10:00",
+                ],
+                "temperature_2m": [19.2, 20.5, 22.1, 24.4, 26.8],
+                "relative_humidity_2m": [72, 70, 66, 62, 60],
+                "precipitation": [0.0, 0.0, 0.0, 0.0, 0.0],
+                "wind_speed_10m": [4.5, 5.2, 7.0, 9.5, 14.0],
+            },
+        }
+        parsed = OpenMeteoWeatherService.parse_forecast_payload(
+            payload, latitude=18.52, longitude=73.86
+        )
+        self.assertEqual([s["rating"] for s in parsed["slots"][:4]], ["favourable"] * 4)
+        self.assertEqual(parsed["slots"][4]["rating"], "caution")
+        self.assertEqual(parsed["slots"][4]["wind_kmh"], 14.0)
+        self.assertIsNotNone(parsed["best_window"])
+        self.assertEqual(parsed["best_window"]["hours_count"], 4)
+        self.assertEqual(parsed["best_window"]["start_time"], "2026-12-22T06:00")
+        self.assertEqual(parsed["best_window"]["end_time"], "2026-12-22T09:00")
+
+    def test_legacy_scan_history_alter_table_preserves_rows(self):
+        legacy_dir = Path(self.tmpdir.name) / "legacy"
+        legacy_dir.mkdir(parents=True, exist_ok=True)
+        legacy_db_path = legacy_dir / "legacy_floricare.db"
+
+        conn = sqlite3.connect(str(legacy_db_path))
+        conn.execute(
+            """
+            CREATE TABLE scan_history (
+                report_id TEXT PRIMARY KEY,
+                flower TEXT NOT NULL,
+                condition_id TEXT NOT NULL DEFAULT '',
+                condition_name TEXT NOT NULL,
+                is_healthy INTEGER NOT NULL DEFAULT 0,
+                is_inconclusive INTEGER NOT NULL DEFAULT 0,
+                severity TEXT NOT NULL DEFAULT 'Moderate',
+                visual_certainty TEXT NOT NULL DEFAULT '',
+                observed_visual_clues_json TEXT NOT NULL DEFAULT '[]',
+                observed_summary TEXT NOT NULL DEFAULT '',
+                possible_lookalikes_json TEXT NOT NULL DEFAULT '[]',
+                quick_checks_json TEXT NOT NULL DEFAULT '[]',
+                retake_tip TEXT NOT NULL DEFAULT '',
+                full_report_json TEXT NOT NULL,
+                thumbnail_ref TEXT NOT NULL DEFAULT '',
+                checklist_total INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO scan_history (
+                report_id, flower, condition_id, condition_name,
+                is_healthy, is_inconclusive, severity, full_report_json, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "legacy-scan-1",
+                "Rose",
+                "rose-black-spot",
+                "Black Spot",
+                0,
+                0,
+                "Moderate to High",
+                json.dumps({"report_id": "legacy-scan-1", "flower": "Rose", "disease": "Black Spot"}),
+                "2026-11-01T10:00:00Z",
+            ),
+        )
+        conn.commit()
+        conn.close()
+
+        migrated_db = ChatDatabase(
+            db_path=legacy_db_path,
+            thumbnails_dir=legacy_dir / "thumbs",
+        )
+        with contextlib.closing(sqlite3.connect(str(legacy_db_path))) as verify_conn:
+            verify_conn.row_factory = sqlite3.Row
+            cols = {
+                r["name"]
+                for r in verify_conn.execute("PRAGMA table_info(scan_history)").fetchall()
+            }
+            self.assertTrue({"plant_label", "is_pinned", "image_hash"}.issubset(cols))
+            legacy_row = verify_conn.execute(
+                "SELECT plant_label, is_pinned, image_hash FROM scan_history WHERE report_id = ?",
+                ("legacy-scan-1",),
+            ).fetchone()
+            self.assertIsNotNone(legacy_row)
+            self.assertIsNone(legacy_row["plant_label"])
+            self.assertEqual(legacy_row["is_pinned"], 0)
+            self.assertIsNone(legacy_row["image_hash"])
+
+        queried = migrated_db.query_scans()
+        self.assertEqual(queried["filtered_count"], 1)
+        item = queried["scans"][0]
+        self.assertEqual(item["report_id"], "legacy-scan-1")
+        self.assertEqual(item["plant_label"], "")
+        self.assertFalse(item["is_pinned"])
+        self.assertFalse(item["is_duplicate"])
+        self.assertFalse(item["has_photo"])
+        self.assertEqual(queried["stats"]["total"], 1)
+        self.assertEqual(queried["stats"]["missing_photo_count"], 1)
+        migrated_db = None
+
+    def test_scan_filters_stats_duplicates_patch_and_bulk_delete(self):
+        img_same = _png_bytes((22, 95, 34))
+        img_other = _png_bytes((180, 140, 40))
+
+        # Populate via Vision endpoint (including exact same image twice for Rose -> duplicate check)
+        assessments = [
+            PlantVisionAssessment(
+                detected_subject="rose",
+                primary_plant_part="leaves",
+                observed_visual_clues=["Dark feathery spots"],
+                visible_fungal_growth="none_visible",
+                visual_observation_summary="Black spot lesions.",
+                predicted_condition_id="rose-black-spot",
+                visual_certainty="clear",
+                preliminary_severity="Moderate",
+            ),
+            PlantVisionAssessment(
+                detected_subject="rose",
+                primary_plant_part="leaves",
+                observed_visual_clues=["Dark feathery spots repeated"],
+                visible_fungal_growth="none_visible",
+                visual_observation_summary="Same leaf re-uploaded.",
+                predicted_condition_id="rose-black-spot",
+                visual_certainty="clear",
+                preliminary_severity="Moderate",
+            ),
+            PlantVisionAssessment(
+                detected_subject="gerbera",
+                primary_plant_part="leaves",
+                observed_visual_clues=["Bright clean green gerbera foliage"],
+                visible_fungal_growth="none_visible",
+                visual_observation_summary="Clean healthy gerbera leaf.",
+                predicted_condition_id="gerbera-healthy",
+                visual_certainty="clear",
+                preliminary_severity="Low",
+            ),
+        ]
+        app = create_app(
+            predictor=_UnloadedPredictor(),
+            vision_service=_SequenceVisionService(assessments),
+            chat_db=self.db,
+        )
+        client = app.test_client()
+
+        s1 = client.post(
+            "/api/disease/predict",
+            data={"flower": "rose", "image": (io.BytesIO(img_same.getvalue()), "leaf1.png")},
+            content_type="multipart/form-data",
+        ).get_json()
+        s2 = client.post(
+            "/api/disease/predict",
+            data={
+                "flower": "rose",
+                "plant_label": "  Balcony Red Rose  ",
+                "image": (io.BytesIO(img_same.getvalue()), "leaf1_again.png"),
+            },
+            content_type="multipart/form-data",
+        ).get_json()
+        # Same image bytes uploaded under Gerbera must NOT mark Gerbera row as a Rose duplicate
+        s3 = client.post(
+            "/api/disease/predict",
+            data={"flower": "gerbera", "image": (io.BytesIO(img_same.getvalue()), "gerb_samebytes.png")},
+            content_type="multipart/form-data",
+        ).get_json()
+
+        # Also add an older missing-photo high-severity scan and a recent inconclusive scan directly
+        old_iso = (datetime.now(timezone.utc) - timedelta(days=45)).strftime("%Y-%m-%dT09:00:00Z")
+        mid_iso = (datetime.now(timezone.utc) - timedelta(days=10)).strftime("%Y-%m-%dT09:00:00Z")
+        self.db.save_scan_record(
+            report_payload={
+                "report_id": "scan-old-high",
+                "analyzed_at": old_iso,
+                "flower": "Rose",
+                "disease": "Downy Mildew",
+                "is_healthy": False,
+                "is_inconclusive": False,
+                "severity": "High",
+                "severity_label": "High",
+                "observed_note": "Severe old mildew",
+            },
+            condition_id="rose-downy-mildew",
+            pil_image=None,
+            checklist_total=5,
+            plant_label="Corner Pot",
+        )
+        self.db.save_scan_record(
+            report_payload={
+                "report_id": "scan-mid-inc",
+                "analyzed_at": mid_iso,
+                "flower": "Gerbera",
+                "disease": "Needs Closer Look",
+                "is_healthy": False,
+                "is_inconclusive": True,
+                "severity": "Uncertain",
+                "severity_label": "Needs Closer Look",
+                "observed_note": "Blurry petal close-up",
+            },
+            condition_id="inconclusive_or_other",
+            pil_image=Image.open(img_other),
+            checklist_total=0,
+        )
+        client.post(
+            f"/api/checklist/{s1['report_id']}",
+            json={"item_key": "treat.immediate_actions.0", "checked": True},
+        )
+        client.post(
+            "/api/treatment/plan",
+            json={
+                "report_id": s1["report_id"],
+                "flower": "Rose",
+                "disease_name": "Black Spot",
+            },
+        )
+
+        res_all = client.get("/api/scans").get_json()
+        self.assertTrue(res_all["success"])
+        self.assertEqual(res_all["filtered_count"], 5)
+        stats = res_all["stats"]
+        self.assertEqual(stats["total"], 5)
+        self.assertEqual(stats["healthy_count"], 1)
+        self.assertEqual(stats["diseased_count"], 3)
+        self.assertEqual(stats["inconclusive_count"], 1)
+        self.assertEqual(stats["top_condition"], "Black Spot")
+        self.assertEqual(stats["active_checklist_count"], 1)
+        self.assertEqual(stats["missing_photo_count"], 1)
+
+        by_id = {row["report_id"]: row for row in res_all["scans"]}
+        self.assertFalse(by_id[s1["report_id"]]["is_duplicate"])
+        self.assertTrue(by_id[s2["report_id"]]["is_duplicate"])
+        self.assertFalse(by_id[s3["report_id"]]["is_duplicate"])
+        self.assertTrue(by_id[s1["report_id"]]["has_photo"])
+        self.assertFalse(by_id["scan-old-high"]["has_photo"])
+
+        # Filter tests: flower, result_type, severity, q, date_from/date_to, sort
+        self.assertEqual(
+            client.get("/api/scans?result_type=healthy").get_json()["filtered_count"], 1
+        )
+        self.assertEqual(
+            client.get("/api/scans?result_type=inconclusive").get_json()["filtered_count"], 1
+        )
+        self.assertEqual(
+            client.get("/api/scans?severity=high").get_json()["scans"][0]["report_id"],
+            "scan-old-high",
+        )
+        self.assertEqual(
+            client.get("/api/scans?severity=moderate").get_json()["filtered_count"], 2
+        )
+        self.assertEqual(
+            client.get("/api/scans?q=corner%20pot").get_json()["scans"][0]["report_id"],
+            "scan-old-high",
+        )
+        self.assertEqual(
+            client.get("/api/scans?q=balcony").get_json()["scans"][0]["report_id"],
+            s2["report_id"],
+        )
+        old_day = old_iso[:10]
+        self.assertEqual(
+            client.get(f"/api/scans?date_from={old_day}&date_to={old_day}").get_json()["filtered_count"],
+            1,
+        )
+        oldest_first = client.get("/api/scans?sort=oldest").get_json()["scans"]
+        self.assertEqual(oldest_first[0]["report_id"], "scan-old-high")
+        sev_first = client.get("/api/scans?sort=severity").get_json()["scans"]
+        self.assertEqual(sev_first[0]["report_id"], "scan-old-high")
+
+        # PATCH /api/scans/<id> validation, max length trim, pin toggle, 404
+        long_label = "  " + ("X" * 95) + "  "
+        patch_resp = client.patch(
+            f"/api/scans/{s1['report_id']}",
+            json={"plant_label": long_label, "is_pinned": True},
+        )
+        self.assertEqual(patch_resp.status_code, 200)
+        patched = patch_resp.get_json()["scan"]
+        self.assertTrue(patched["is_pinned"])
+        self.assertEqual(len(patched["plant_label"]), 80)
+
+        self.assertEqual(
+            client.patch("/api/scans/does-not-exist", json={"is_pinned": True}).status_code,
+            404,
+        )
+
+        # POST /api/scans/bulk-delete modes
+        # 1) all without confirm=True must fail 400
+        self.assertEqual(
+            client.post("/api/scans/bulk-delete", json={"mode": "all"}).status_code,
+            400,
+        )
+        # 2) older_than_days rejects invalid <= 0
+        self.assertEqual(
+            client.post(
+                "/api/scans/bulk-delete", json={"mode": "older_than_days", "days": 0}
+            ).status_code,
+            400,
+        )
+        # 3) missing_photo deletes scan-old-high (1 row)
+        del_missing = client.post(
+            "/api/scans/bulk-delete", json={"mode": "missing_photo"}
+        ).get_json()
+        self.assertEqual(del_missing["deleted_count"], 1)
+        self.assertEqual(del_missing["deleted_ids"], ["scan-old-high"])
+
+        # Re-add an old scan with thumbnail and verify older_than_days=30 removes it + thumbnail
+        self.db.save_scan_record(
+            report_payload={
+                "report_id": "scan-old-35d",
+                "analyzed_at": (datetime.now(timezone.utc) - timedelta(days=35)).strftime("%Y-%m-%dT09:00:00Z"),
+                "flower": "Rose",
+                "disease": "Rust",
+                "is_healthy": False,
+                "is_inconclusive": False,
+                "severity": "Moderate",
+            },
+            condition_id="rose-rust",
+            pil_image=Image.new("RGB", (64, 64), (80, 120, 60)),
+        )
+        old_thumb = self.db.thumbnails_dir / "scan-old-35d.jpg"
+        self.assertTrue(old_thumb.is_file())
+        del_old = client.post(
+            "/api/scans/bulk-delete", json={"mode": "older_than_days", "days": 30}
+        ).get_json()
+        self.assertEqual(del_old["deleted_ids"], ["scan-old-35d"])
+        self.assertFalse(old_thumb.exists())
+
+        # 4) filtered deletes inconclusive Gerbera scan ("scan-mid-inc")
+        del_flt = client.post(
+            "/api/scans/bulk-delete",
+            json={"mode": "filtered", "flower": "gerbera", "result_type": "inconclusive"},
+        ).get_json()
+        self.assertEqual(del_flt["deleted_ids"], ["scan-mid-inc"])
+
+        # 5) ids deletes s1 + removes orphan thumbnail, checklist_progress, and treatment_plans
+        s1_thumb = self.db.thumbnails_dir / f"{s1['report_id']}.jpg"
+        self.assertTrue(s1_thumb.is_file())
+        del_ids = client.post(
+            "/api/scans/bulk-delete", json={"mode": "ids", "ids": [s1["report_id"]]}
+        ).get_json()
+        self.assertEqual(del_ids["deleted_ids"], [s1["report_id"]])
+        self.assertFalse(s1_thumb.exists())
+        self.assertEqual(self.db.get_checklist_progress(s1["report_id"]), {})
+        self.assertIsNone(self.db.get_treatment_plan_by_report(s1["report_id"]))
+
+        # 6) all with confirm=True wipes remaining scans cleanly
+        del_all = client.post(
+            "/api/scans/bulk-delete", json={"mode": "all", "confirm": True}
+        ).get_json()
+        self.assertEqual(del_all["deleted_count"], 2)
+        self.assertEqual(client.get("/api/scans").get_json()["stats"]["total"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
+

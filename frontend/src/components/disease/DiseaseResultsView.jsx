@@ -1703,47 +1703,27 @@ export default function DiseaseResultsView({
               </section>
 
               <nav
-                className="overview-next-bar"
+                className="overview-next-bar overview-next-bar--end-only"
                 aria-label={labels.overview.nextStepAria}
               >
                 {isHealthy ? (
-                  <>
-                    <span className="overview-next-bar__lead">
-                      {labels.overview.nextStepLead}
-                    </span>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => handleNextTabFromOverview('prevention')}
-                    >
-                      <span>{labels.overview.viewCarePreventionBtn}</span>
-                      <ArrowRightIcon size={16} />
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className="btn btn-primary overview-next-bar__next--end"
+                    onClick={() => handleNextTabFromOverview('prevention')}
+                  >
+                    <span>{labels.overview.nextHealthyPreventionBtn}</span>
+                    <ArrowRightIcon size={16} />
+                  </button>
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      onClick={() => handleNextTabFromOverview('symptoms')}
-                    >
-                      <span>{labels.overview.checkSymptomsBtn}</span>
-                      <ArrowRightIcon size={16} />
-                    </button>
-                    {(treatmentsCatalog ||
-                      treatment.immediate_actions?.length > 0 ||
-                      treatment.biological_options?.length > 0 ||
-                      treatment.chemical_options?.length > 0) && (
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={() => handleNextTabFromOverview('treatment')}
-                      >
-                        <span>{labels.overview.goToTreatmentBtn}</span>
-                        <ArrowRightIcon size={16} />
-                      </button>
-                    )}
-                  </>
+                  <button
+                    type="button"
+                    className="btn btn-primary overview-next-bar__next--end"
+                    onClick={() => handleNextTabFromOverview('symptoms')}
+                  >
+                    <span>{labels.overview.nextSymptomsBtn}</span>
+                    <ArrowRightIcon size={16} />
+                  </button>
                 )}
               </nav>
             </div>
@@ -1922,7 +1902,7 @@ export default function DiseaseResultsView({
                     className="btn btn-primary"
                     onClick={() => handleNextTabFromOverview('treatment')}
                   >
-                    <span>{labels.overview.goToTreatmentBtn}</span>
+                    <span>{labels.symptoms.nextTreatmentBtn}</span>
                     <ArrowRightIcon size={16} />
                   </button>
                 </nav>
@@ -1960,39 +1940,64 @@ export default function DiseaseResultsView({
             const planLogs = planBundle.logs || []
 
             return (
-              <TreatmentPlaybook
-                key={`${result.report_id || 'demo'}-${flowerKey}-${result.disease || ''}`}
-                labels={labels}
-                reportLanguage={reportLang}
-                flowerKey={flowerKey}
-                displayFlower={flowerDisplay}
-                displayDisease={activeResult.disease || result.disease}
-                rawFlower={result.flower}
-                rawDisease={result.disease}
-                englishCatalog={result.treatments_catalog || null}
-                treatmentsCatalog={treatmentsCatalog}
-                treatment={treatment}
-                treatmentFilter={treatmentFilter}
-                setTreatmentFilter={setTreatmentFilter}
-                audience={audience}
-                onChangeAudience={handleChangeAudience}
-                onJumpToOverviewPortals={handleJumpToOverviewPortals}
-                planLogs={planLogs}
-                isPlanBusy={isPlanBusy}
-                planError={planError}
-                isDemoPreview={Boolean(result.is_demo_preview)}
-                handleMarkStepDone={handleMarkStepDone}
-                handleUndoLog={handleUndoLog}
-                compatOptions={COMPAT_CHECK_ENABLED ? compatOptions : []}
-                activeCompatItems={activeCompatItems}
-                compatEval={compatEval}
-                toggleCompatItem={toggleCompatItem}
-                clearCompatSelection={() => setCompatSelection([])}
-                effectiveLastFrac={effectiveLastFrac}
-                lastChemicalFrac={planBundle.last_chemical_frac}
-                manualLastFrac={manualLastFrac}
-                setManualLastFrac={setManualLastFrac}
-              />
+              <div className="panel-stack">
+                <TreatmentPlaybook
+                  key={`${result.report_id || 'demo'}-${flowerKey}-${result.disease || ''}`}
+                  labels={labels}
+                  reportLanguage={reportLang}
+                  flowerKey={flowerKey}
+                  displayFlower={flowerDisplay}
+                  displayDisease={activeResult.disease || result.disease}
+                  rawFlower={result.flower}
+                  rawDisease={result.disease}
+                  englishCatalog={result.treatments_catalog || null}
+                  treatmentsCatalog={treatmentsCatalog}
+                  treatment={treatment}
+                  treatmentFilter={treatmentFilter}
+                  setTreatmentFilter={setTreatmentFilter}
+                  audience={audience}
+                  onChangeAudience={handleChangeAudience}
+                  onJumpToOverviewPortals={handleJumpToOverviewPortals}
+                  planLogs={planLogs}
+                  isPlanBusy={isPlanBusy}
+                  planError={planError}
+                  isDemoPreview={Boolean(result.is_demo_preview)}
+                  handleMarkStepDone={handleMarkStepDone}
+                  handleUndoLog={handleUndoLog}
+                  compatOptions={COMPAT_CHECK_ENABLED ? compatOptions : []}
+                  activeCompatItems={activeCompatItems}
+                  compatEval={compatEval}
+                  toggleCompatItem={toggleCompatItem}
+                  clearCompatSelection={() => setCompatSelection([])}
+                  effectiveLastFrac={effectiveLastFrac}
+                  lastChemicalFrac={planBundle.last_chemical_frac}
+                  manualLastFrac={manualLastFrac}
+                  setManualLastFrac={setManualLastFrac}
+                />
+
+                <nav
+                  className="overview-next-bar treatment-next-bar"
+                  aria-label={labels.treatment.treatmentNextAria}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => handleNextTabFromOverview('symptoms')}
+                  >
+                    <ArrowLeftIcon size={16} />
+                    <span>{labels.treatment.backToSymptomsBtn}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleNextTabFromOverview('prevention')}
+                  >
+                    <span>{labels.treatment.nextPreventionBtn}</span>
+                    <ArrowRightIcon size={16} />
+                  </button>
+                </nav>
+              </div>
             )
           })()}
           {resolvedTab === 'prevention' && (() => {

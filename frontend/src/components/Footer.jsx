@@ -7,6 +7,7 @@ const FOOTER_LINKS = [
   { key: 'home', targetId: 'home' },
   { key: 'about', targetId: 'about' },
   { key: 'features', targetId: 'choose-flower' },
+  { key: 'history', routePath: '/history' },
   { key: 'contact', targetId: 'contact' },
 ]
 
@@ -51,14 +52,20 @@ export default function Footer() {
             <h3 className="footer__col-title">{t('footer.navHeading')}</h3>
             <ul className="footer__list">
               {FOOTER_LINKS.map((item) => (
-                <li key={item.targetId}>
-                  <button
-                    type="button"
-                    className="footer__link"
-                    onClick={() => handleLinkClick(item.targetId)}
-                  >
-                    {t(`nav.${item.key}`)}
-                  </button>
+                <li key={item.key}>
+                  {item.routePath ? (
+                    <Link to={item.routePath} className="footer__link">
+                      {t(`nav.${item.key}`)}
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      className="footer__link"
+                      onClick={() => handleLinkClick(item.targetId)}
+                    >
+                      {t(`nav.${item.key}`)}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

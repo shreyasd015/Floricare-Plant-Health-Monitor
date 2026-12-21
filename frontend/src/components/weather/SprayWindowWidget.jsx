@@ -123,7 +123,7 @@ export default function SprayWindowWidget({
   )
 
   useEffect(() => {
-    if (!isOpen || !savedLocation || forecast || errorMessage) {
+    if (!savedLocation || forecast || errorMessage) {
       return undefined
     }
     let active = true
@@ -144,7 +144,7 @@ export default function SprayWindowWidget({
     return () => {
       active = false
     }
-  }, [isOpen, savedLocation, forecast, errorMessage, w.offlineMessage])
+  }, [savedLocation, forecast, errorMessage, w.offlineMessage])
 
   const handleCitySearch = async (e) => {
     e.preventDefault()
@@ -222,7 +222,9 @@ export default function SprayWindowWidget({
 
   return (
     <section
-      className={`spray-weather screen-only ${compact ? 'spray-weather--compact' : ''}`}
+      className={`spray-weather screen-only ${compact ? 'spray-weather--compact' : ''} ${
+        collapsible && !isOpen ? 'spray-weather--collapsed' : ''
+      }`}
       aria-label={w.title}
     >
       <div className="spray-weather__head">
@@ -230,10 +232,52 @@ export default function SprayWindowWidget({
           <span className="spray-weather__icon" aria-hidden="true">
             <CloudSunIcon size={18} />
           </span>
-          <div>
-            <h3>{w.title}</h3>
-            {!compact && <p>{w.subtitle}</p>}
-          </div>
+          {!isOpen ? (
+            <div className="spray-weather__summary-line">
+              {savedLocation ? (
+                <>
+                  <span className="spray-summary-town">
+                    <MapPinIcon size={12} />
+                    <span>{savedLocation.name}</span>
+                  </span>
+                  {forecast?.current?.temperature_c != null && (
+                    <span className="spray-summary-chip">
+                      {w.nowLabel}: <strong>{forecast.current.temperature_c}°C</strong>
+                    </span>
+                  )}
+                  {forecast ? (
+                    <span className="spray-summary-window">
+                      {w.bestWindowTitle}:{' '}
+                      <strong>
+                        {forecast.best_window
+                          ? `${formatDayHourLabel(forecast.best_window.start_time, locale)}${
+                              forecast.best_window.hours_count > 1
+                                ? ` – ${formatHourShort(forecast.best_window.end_time, locale)}`
+                                : ''
+                            }`
+                          : w.noGoodWindow}
+                      </strong>
+                    </span>
+                  ) : errorMessage ? (
+                    <span className="spray-summary-muted">{w.setTownPrompt}</span>
+                  ) : (
+                    <span className="spray-summary-muted">{w.loadingForecast}</span>
+                  )}
+                </>
+              ) : (
+                <span className="spray-summary-prompt">
+                  <strong>{w.title}</strong>
+                  <span aria-hidden="true"> · </span>
+                  <span>{w.setTownPrompt}</span>
+                </span>
+              )}
+            </div>
+          ) : (
+            <div>
+              <h3>{w.title}</h3>
+              {!compact && <p>{w.subtitle}</p>}
+            </div>
+          )}
         </div>
 
         <div className="spray-weather__head-actions">
@@ -344,6 +388,7 @@ export default function SprayWindowWidget({
               )}
 
               <div className="spray-weather__metrics-row">
+                <span className="spray-now-badge">{w.nowLabel}</span>
                 <div className="spray-metric-chip">
                   <ThermometerIcon size={15} />
                   <span>{w.tempLabel}:</span>
@@ -367,7 +412,7 @@ export default function SprayWindowWidget({
                   <span>{w.windLabel}:</span>
                   <strong>
                     {forecast.current?.wind_kmh != null
-                      ? `${forecast.current.wind_kmh} km/h`
+                      ? `${forecast.current.wind_kmh} ${w.windUnit}`
                       : '—'}
                   </strong>
                 </div>
@@ -403,7 +448,7 @@ export default function SprayWindowWidget({
                         : ''}
                     </strong>{' '}
                     <span>
-                      ({forecast.best_window.hours_count}h {w.hoursWindowLabel})
+                      ({w.hourBlockBadge(forecast.best_window.hours_count)})
                     </span>
                   </p>
                 ) : (
@@ -417,7 +462,7 @@ export default function SprayWindowWidget({
                     {w.hourlyStripHeading}
                   </span>
                   <div className="spray-weather__strip">
-                    {forecast.slots.slice(0, 8).map((slot) => {
+                    {forecast.slots.slice(0, 12).map((slot) => {
                       const primaryReason = slot.reasons?.[0] || 'calm_cool_dry'
                       const reasonLabel = w.reasons?.[primaryReason] || ''
                       const ratingLabel = w.ratings?.[slot.rating] || slot.rating
@@ -436,6 +481,14 @@ export default function SprayWindowWidget({
                             {slot.temperature_c != null ? `${slot.temperature_c}°C` : '—'}
                             {' · '}
                             {slot.humidity_pct != null ? `${slot.humidity_pct}%` : '—'}
+                          </span>
+                          <span className="spray-slot__wind">
+                            <WindIcon size={11} />
+                            <span>
+                              {slot.wind_kmh != null
+                                ? `${slot.wind_kmh} ${w.windUnit}`
+                                : '—'}
+                            </span>
                           </span>
                           {reasonLabel && (
                             <span className="spray-slot__reason">{reasonLabel}</span>

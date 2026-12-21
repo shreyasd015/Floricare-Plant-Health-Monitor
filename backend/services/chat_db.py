@@ -18,8 +18,10 @@ DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "floricare.d
 DEFAULT_THUMBNAILS_DIR = Path(__file__).resolve().parent.parent / "data" / "thumbnails"
 TRANSLATION_CACHE_VERSION = "v8_clean_observed_note"
 THUMBNAIL_MAX_DIM = 320
+MAX_PLANT_LABEL_LEN = 80
 _SAFE_REPORT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}$")
 _SAFE_THUMB_FILENAME_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}\.jpg$")
+_UNSET = object()
 _db_logger = logging.getLogger("floricare.db")
 
 _SEVERITY_RANK = {
@@ -171,7 +173,9 @@ class ChatDatabase:
                     full_report_json TEXT NOT NULL,
                     thumbnail_ref TEXT NOT NULL DEFAULT '',
                     checklist_total INTEGER NOT NULL DEFAULT 0,
-                    plant_label TEXT NOT NULL DEFAULT '',
+                    plant_label TEXT,
+                    is_pinned INTEGER NOT NULL DEFAULT 0,
+                    image_hash TEXT,
                     created_at TEXT NOT NULL
                 );
 
@@ -206,11 +210,17 @@ class ChatDatabase:
                 "retake_tip": "TEXT NOT NULL DEFAULT ''",
                 "thumbnail_ref": "TEXT NOT NULL DEFAULT ''",
                 "checklist_total": "INTEGER NOT NULL DEFAULT 0",
-                "plant_label": "TEXT NOT NULL DEFAULT ''",
+                "plant_label": "TEXT",
+                "is_pinned": "INTEGER NOT NULL DEFAULT 0",
+                "image_hash": "TEXT",
             }
             for col_name, col_def in optional_scan_migrations.items():
                 if col_name not in scan_cols:
                     conn.execute(f"ALTER TABLE scan_history ADD COLUMN {col_name} {col_def}")
+
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_scan_history_hash ON scan_history (image_hash)"
+            )
 
             # Invalidate only stale/mixed-script translation rows; preserve chats, checklists, & scans
             conn.execute(
@@ -738,13 +748,27 @@ class ChatDatabase:
         rgb.save(dest, format="JPEG", quality=78, optimize=True)
         return filename
 
-    def _deserialize_scan_summary(
-        self, row: sqlite3.Row, *, checklist_done: int = 0, plan_status: str | None = None,
-        treatment_logs_count: int = 0, next_review_date: str | None = None,
-    ) -> dict[str, Any]:
+    def _row_has_photo(self, row: sqlite3.Row) -> bool:
         thumb_ref = (row["thumbnail_ref"] or "").strip()
-        has_thumb = bool(self._resolve_safe_thumb_path(thumb_ref) and (self.thumbnails_dir / thumb_ref).exists())
+        thumb_path = self._resolve_safe_thumb_path(thumb_ref)
+        return bool(thumb_path is not None and thumb_path.is_file())
+
+    def _deserialize_scan_summary(
+        self,
+        row: sqlite3.Row,
+        *,
+        checklist_done: int = 0,
+        plan_status: str | None = None,
+        treatment_logs_count: int = 0,
+        next_review_date: str | None = None,
+        is_duplicate: bool = False,
+    ) -> dict[str, Any]:
+        has_thumb = self._row_has_photo(row)
         report_id = row["report_id"]
+        keys = set(row.keys())
+        pinned_val = bool(row["is_pinned"]) if "is_pinned" in keys else False
+        dup_val = bool(row["is_duplicate"]) if "is_duplicate" in keys else bool(is_duplicate)
+        raw_label = (row["plant_label"] or "").strip() if "plant_label" in keys else ""
         return {
             "report_id": report_id,
             "flower": row["flower"],
@@ -761,14 +785,128 @@ class ChatDatabase:
             "retake_tip": row["retake_tip"] or "",
             "thumbnail_url": f"/api/scans/{report_id}/thumbnail" if has_thumb else None,
             "has_thumbnail": has_thumb,
+            "has_photo": has_thumb,
             "checklist_done": int(checklist_done),
             "checklist_total": int(row["checklist_total"] or 0),
             "treatment_plan_status": plan_status,
             "treatment_logs_count": int(treatment_logs_count),
             "next_review_date": next_review_date,
-            "plant_label": row["plant_label"] or "",
+            "plant_label": raw_label,
+            "is_pinned": pinned_val,
+            "is_duplicate": dup_val,
             "created_at": row["created_at"],
         }
+
+    @staticmethod
+    def _escape_like(value: str) -> str:
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    @classmethod
+    def _build_scan_filter_sql(
+        cls,
+        *,
+        flower: str = "all",
+        result_type: str = "all",
+        severity: str = "all",
+        q: str = "",
+        date_from: str = "",
+        date_to: str = "",
+    ) -> tuple[str, list[Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+
+        clean_flower = (flower or "all").strip().lower()
+        if clean_flower in {"rose", "gerbera"}:
+            clauses.append("LOWER(s.flower) = ?")
+            params.append(clean_flower)
+
+        clean_result_type = (result_type or "all").strip().lower()
+        if clean_result_type == "healthy":
+            clauses.append("s.is_healthy = 1 AND s.is_inconclusive = 0")
+        elif clean_result_type == "diseased":
+            clauses.append("s.is_healthy = 0 AND s.is_inconclusive = 0")
+        elif clean_result_type == "inconclusive":
+            clauses.append("s.is_inconclusive = 1")
+
+        clean_severity = (severity or "all").strip().lower()
+        if clean_severity == "high":
+            clauses.append(
+                "(s.is_healthy = 0 AND s.is_inconclusive = 0 AND "
+                "((LOWER(s.severity) LIKE '%high%' AND LOWER(s.severity) NOT LIKE '%moderate%') "
+                "OR LOWER(s.severity) LIKE '%severe%' OR LOWER(s.severity) LIKE '%critical%'))"
+            )
+        elif clean_severity == "moderate":
+            clauses.append(
+                "(s.is_healthy = 0 AND s.is_inconclusive = 0 AND "
+                "(LOWER(s.severity) LIKE '%moderate%' OR LOWER(s.severity) LIKE '%medium%'))"
+            )
+        elif clean_severity == "low":
+            clauses.append(
+                "(s.is_inconclusive = 0 AND LOWER(s.severity) LIKE '%low%' "
+                "AND LOWER(s.severity) NOT LIKE '%moderate%')"
+            )
+
+        clean_q = (q or "").strip().lower()
+        if clean_q:
+            like_pat = f"%{cls._escape_like(clean_q)}%"
+            clauses.append(
+                "("
+                "LOWER(COALESCE(s.condition_name, '')) LIKE ? ESCAPE '\\' OR "
+                "LOWER(COALESCE(s.flower, '')) LIKE ? ESCAPE '\\' OR "
+                "LOWER(COALESCE(s.plant_label, '')) LIKE ? ESCAPE '\\' OR "
+                "LOWER(COALESCE(s.created_at, '')) LIKE ? ESCAPE '\\'"
+                ")"
+            )
+            params.extend([like_pat, like_pat, like_pat, like_pat])
+
+        clean_from = (date_from or "").strip()
+        if clean_from:
+            clauses.append("substr(s.created_at, 1, 10) >= ?")
+            params.append(clean_from)
+
+        clean_to = (date_to or "").strip()
+        if clean_to:
+            clauses.append("substr(s.created_at, 1, 10) <= ?")
+            params.append(clean_to)
+
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        return where_sql, params
+
+    @staticmethod
+    def _scan_select_fields_sql() -> str:
+        return """
+            s.*,
+            (
+                SELECT COUNT(*) FROM checklist_progress cp
+                WHERE cp.report_id = s.report_id AND cp.checked = 1
+            ) AS checklist_done,
+            (
+                SELECT tp.status FROM treatment_plans tp
+                WHERE tp.report_id = s.report_id
+                LIMIT 1
+            ) AS treatment_plan_status,
+            (
+                SELECT tp.next_review_date FROM treatment_plans tp
+                WHERE tp.report_id = s.report_id
+                LIMIT 1
+            ) AS next_review_date,
+            (
+                SELECT COUNT(*) FROM treatment_logs tl
+                JOIN treatment_plans tp2 ON tp2.id = tl.plan_id
+                WHERE tp2.report_id = s.report_id
+            ) AS treatment_logs_count,
+            EXISTS (
+                SELECT 1 FROM scan_history s2
+                WHERE s2.image_hash IS NOT NULL
+                  AND s2.image_hash != ''
+                  AND s2.image_hash = s.image_hash
+                  AND LOWER(s2.flower) = LOWER(s.flower)
+                  AND (
+                      s2.created_at < s.created_at
+                      OR (s2.created_at = s.created_at AND s2.rowid < s.rowid)
+                  )
+            ) AS is_duplicate
+        """
 
     def save_scan_record(
         self,
@@ -778,6 +916,7 @@ class ChatDatabase:
         pil_image: Image.Image | None = None,
         checklist_total: int = 0,
         plant_label: str = "",
+        image_hash: str | None = None,
     ) -> dict[str, Any]:
         report_id = str(report_payload.get("report_id") or "").strip() or str(uuid.uuid4())
         flower = str(report_payload.get("flower") or "").strip() or "Rose"
@@ -812,6 +951,8 @@ class ChatDatabase:
         quick_checks = ai_obs.get("quick_checks") or []
         retake_tip = str(ai_obs.get("retake_tip") or "").strip()
         created_at = str(report_payload.get("analyzed_at") or "").strip() or _utc_now_iso()
+        clean_label = (plant_label or "").strip()[:MAX_PLANT_LABEL_LEN]
+        clean_hash = (image_hash or "").strip() or None
 
         thumb_ref = ""
         if pil_image is not None:
@@ -822,6 +963,7 @@ class ChatDatabase:
                 thumb_ref = ""
 
         serialized_report = json.dumps(report_payload, ensure_ascii=False)
+        select_fields = self._scan_select_fields_sql()
 
         with self._connect() as conn:
             conn.execute(
@@ -832,9 +974,9 @@ class ChatDatabase:
                     observed_visual_clues_json, observed_summary,
                     possible_lookalikes_json, quick_checks_json, retake_tip,
                     full_report_json, thumbnail_ref, checklist_total,
-                    plant_label, created_at
+                    plant_label, image_hash, created_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(report_id) DO UPDATE SET
                     flower = excluded.flower,
                     condition_id = excluded.condition_id,
@@ -854,7 +996,11 @@ class ChatDatabase:
                         ELSE scan_history.thumbnail_ref
                     END,
                     checklist_total = excluded.checklist_total,
-                    plant_label = excluded.plant_label
+                    plant_label = CASE
+                        WHEN excluded.plant_label != '' THEN excluded.plant_label
+                        ELSE COALESCE(scan_history.plant_label, '')
+                    END,
+                    image_hash = COALESCE(excluded.image_hash, scan_history.image_hash)
                 """,
                 (
                     report_id,
@@ -873,100 +1019,176 @@ class ChatDatabase:
                     serialized_report,
                     thumb_ref,
                     int(checklist_total),
-                    (plant_label or "").strip(),
+                    clean_label,
+                    clean_hash,
                     created_at,
                 ),
             )
             row = conn.execute(
-                "SELECT * FROM scan_history WHERE report_id = ?", (report_id,)
+                f"SELECT {select_fields} FROM scan_history s WHERE s.report_id = ?",
+                (report_id,),
             ).fetchone()
 
         assert row is not None
-        return self._deserialize_scan_summary(row)
+        return self._deserialize_scan_summary(
+            row,
+            checklist_done=int(row["checklist_done"] or 0),
+            plan_status=row["treatment_plan_status"],
+            treatment_logs_count=int(row["treatment_logs_count"] or 0),
+            next_review_date=row["next_review_date"],
+            is_duplicate=bool(row["is_duplicate"]),
+        )
 
-    def list_scans(self, flower: str = "all", limit: int = 50) -> list[dict[str, Any]]:
-        clean_flower = (flower or "all").strip().lower()
-        params: list[Any] = []
-        where_sql = ""
-        if clean_flower in {"rose", "gerbera"}:
-            where_sql = "WHERE LOWER(s.flower) = ?"
-            params.append(clean_flower)
+    def _compute_overall_scan_stats(self, conn: sqlite3.Connection) -> dict[str, Any]:
+        counts_row = conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                COALESCE(SUM(CASE WHEN is_healthy = 1 AND is_inconclusive = 0 THEN 1 ELSE 0 END), 0) AS healthy_count,
+                COALESCE(SUM(CASE WHEN is_healthy = 0 AND is_inconclusive = 0 THEN 1 ELSE 0 END), 0) AS diseased_count,
+                COALESCE(SUM(CASE WHEN is_inconclusive = 1 THEN 1 ELSE 0 END), 0) AS inconclusive_count
+            FROM scan_history
+            """
+        ).fetchone()
 
-        bounded_limit = max(1, min(int(limit or 50), 100))
-        params.append(bounded_limit)
+        top_row = conn.execute(
+            """
+            SELECT condition_name, COUNT(*) AS cnt
+            FROM scan_history
+            WHERE is_healthy = 0 AND is_inconclusive = 0
+            GROUP BY LOWER(condition_name)
+            ORDER BY cnt DESC, MAX(created_at) DESC
+            LIMIT 1
+            """
+        ).fetchone()
+
+        active_checklist_row = conn.execute(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM (
+                SELECT
+                    s.report_id,
+                    s.checklist_total,
+                    (
+                        SELECT COUNT(*) FROM checklist_progress cp
+                        WHERE cp.report_id = s.report_id AND cp.checked = 1
+                    ) AS done_cnt
+                FROM scan_history s
+            ) sub
+            WHERE sub.done_cnt > 0
+              AND (sub.checklist_total <= 0 OR sub.done_cnt < sub.checklist_total)
+            """
+        ).fetchone()
+
+        thumb_rows = conn.execute("SELECT thumbnail_ref FROM scan_history").fetchall()
+        missing_photo_count = sum(1 for r in thumb_rows if not self._row_has_photo(r))
+
+        return {
+            "total": int(counts_row["total"] or 0) if counts_row else 0,
+            "healthy_count": int(counts_row["healthy_count"] or 0) if counts_row else 0,
+            "diseased_count": int(counts_row["diseased_count"] or 0) if counts_row else 0,
+            "inconclusive_count": int(counts_row["inconclusive_count"] or 0) if counts_row else 0,
+            "top_condition": str(top_row["condition_name"]) if top_row else None,
+            "active_checklist_count": int(active_checklist_row["cnt"] or 0) if active_checklist_row else 0,
+            "missing_photo_count": int(missing_photo_count),
+        }
+
+    def query_scans(
+        self,
+        *,
+        flower: str = "all",
+        result_type: str = "all",
+        severity: str = "all",
+        q: str = "",
+        date_from: str = "",
+        date_to: str = "",
+        sort: str = "newest",
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        where_sql, params = self._build_scan_filter_sql(
+            flower=flower,
+            result_type=result_type,
+            severity=severity,
+            q=q,
+            date_from=date_from,
+            date_to=date_to,
+        )
+
+        clean_sort = (sort or "newest").strip().lower()
+        if clean_sort == "oldest":
+            order_sql = "ORDER BY s.created_at ASC, s.rowid ASC"
+        elif clean_sort == "severity":
+            order_sql = """
+                ORDER BY
+                    (
+                        CASE
+                            WHEN s.is_inconclusive = 1 THEN 1
+                            WHEN s.is_healthy = 1 THEN 0
+                            WHEN (LOWER(s.severity) LIKE '%high%' AND LOWER(s.severity) NOT LIKE '%moderate%')
+                                 OR LOWER(s.severity) LIKE '%severe%'
+                                 OR LOWER(s.severity) LIKE '%critical%' THEN 4
+                            WHEN LOWER(s.severity) LIKE '%moderate%'
+                                 OR LOWER(s.severity) LIKE '%medium%' THEN 3
+                            WHEN LOWER(s.severity) LIKE '%low%' THEN 2
+                            ELSE 1
+                        END
+                    ) DESC,
+                    s.created_at DESC,
+                    s.rowid DESC
+            """
+        else:
+            order_sql = "ORDER BY s.created_at DESC, s.rowid DESC"
+
+        bounded_limit = max(1, min(int(limit or 50), 250))
+        bounded_offset = max(0, int(offset or 0))
+        select_fields = self._scan_select_fields_sql()
 
         sql = f"""
-            SELECT
-                s.*,
-                (
-                    SELECT COUNT(*) FROM checklist_progress cp
-                    WHERE cp.report_id = s.report_id AND cp.checked = 1
-                ) AS checklist_done,
-                (
-                    SELECT tp.status FROM treatment_plans tp
-                    WHERE tp.report_id = s.report_id
-                    LIMIT 1
-                ) AS treatment_plan_status,
-                (
-                    SELECT tp.next_review_date FROM treatment_plans tp
-                    WHERE tp.report_id = s.report_id
-                    LIMIT 1
-                ) AS next_review_date,
-                (
-                    SELECT COUNT(*) FROM treatment_logs tl
-                    JOIN treatment_plans tp2 ON tp2.id = tl.plan_id
-                    WHERE tp2.report_id = s.report_id
-                ) AS treatment_logs_count
+            SELECT {select_fields}
             FROM scan_history s
             {where_sql}
-            ORDER BY s.created_at DESC, s.rowid DESC
-            LIMIT ?
+            {order_sql}
+            LIMIT ? OFFSET ?
         """
         with self._connect() as conn:
-            rows = conn.execute(sql, params).fetchall()
+            count_row = conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM scan_history s {where_sql}",
+                params,
+            ).fetchone()
+            filtered_count = int(count_row["cnt"] or 0) if count_row else 0
+            rows = conn.execute(sql, [*params, bounded_limit, bounded_offset]).fetchall()
+            stats = self._compute_overall_scan_stats(conn)
 
-        return [
+        items = [
             self._deserialize_scan_summary(
                 row,
                 checklist_done=int(row["checklist_done"] or 0),
                 plan_status=row["treatment_plan_status"],
                 treatment_logs_count=int(row["treatment_logs_count"] or 0),
                 next_review_date=row["next_review_date"],
+                is_duplicate=bool(row["is_duplicate"]),
             )
             for row in rows
         ]
+        return {
+            "scans": items,
+            "filtered_count": filtered_count,
+            "stats": stats,
+        }
+
+    def list_scans(self, flower: str = "all", limit: int = 50) -> list[dict[str, Any]]:
+        result = self.query_scans(flower=flower, limit=limit)
+        return result["scans"]
 
     def get_scan(self, report_id: str) -> dict[str, Any] | None:
         clean_id = (report_id or "").strip()
         if not clean_id:
             return None
+        select_fields = self._scan_select_fields_sql()
         with self._connect() as conn:
             row = conn.execute(
-                """
-                SELECT
-                    s.*,
-                    (
-                        SELECT COUNT(*) FROM checklist_progress cp
-                        WHERE cp.report_id = s.report_id AND cp.checked = 1
-                    ) AS checklist_done,
-                    (
-                        SELECT tp.status FROM treatment_plans tp
-                        WHERE tp.report_id = s.report_id
-                        LIMIT 1
-                    ) AS treatment_plan_status,
-                    (
-                        SELECT tp.next_review_date FROM treatment_plans tp
-                        WHERE tp.report_id = s.report_id
-                        LIMIT 1
-                    ) AS next_review_date,
-                    (
-                        SELECT COUNT(*) FROM treatment_logs tl
-                        JOIN treatment_plans tp2 ON tp2.id = tl.plan_id
-                        WHERE tp2.report_id = s.report_id
-                    ) AS treatment_logs_count
-                FROM scan_history s
-                WHERE s.report_id = ?
-                """,
+                f"SELECT {select_fields} FROM scan_history s WHERE s.report_id = ?",
                 (clean_id,),
             ).fetchone()
         if row is None:
@@ -983,8 +1205,97 @@ class ChatDatabase:
             plan_status=row["treatment_plan_status"],
             treatment_logs_count=int(row["treatment_logs_count"] or 0),
             next_review_date=row["next_review_date"],
+            is_duplicate=bool(row["is_duplicate"]),
         )
         return {**summary, "report": report_obj}
+
+    def update_scan_metadata(
+        self,
+        report_id: str,
+        *,
+        plant_label: Any = _UNSET,
+        is_pinned: Any = _UNSET,
+    ) -> dict[str, Any] | None:
+        clean_id = (report_id or "").strip()
+        if not clean_id:
+            return None
+
+        updates: list[str] = []
+        params: list[Any] = []
+        if plant_label is not _UNSET:
+            clean_label = (plant_label or "").strip()[:MAX_PLANT_LABEL_LEN]
+            updates.append("plant_label = ?")
+            params.append(clean_label)
+        if is_pinned is not _UNSET:
+            updates.append("is_pinned = ?")
+            params.append(1 if is_pinned else 0)
+
+        select_fields = self._scan_select_fields_sql()
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT report_id FROM scan_history WHERE report_id = ?",
+                (clean_id,),
+            ).fetchone()
+            if existing is None:
+                return None
+
+            if updates:
+                conn.execute(
+                    f"UPDATE scan_history SET {', '.join(updates)} WHERE report_id = ?",
+                    [*params, clean_id],
+                )
+
+            row = conn.execute(
+                f"SELECT {select_fields} FROM scan_history s WHERE s.report_id = ?",
+                (clean_id,),
+            ).fetchone()
+
+        assert row is not None
+        return self._deserialize_scan_summary(
+            row,
+            checklist_done=int(row["checklist_done"] or 0),
+            plan_status=row["treatment_plan_status"],
+            treatment_logs_count=int(row["treatment_logs_count"] or 0),
+            next_review_date=row["next_review_date"],
+            is_duplicate=bool(row["is_duplicate"]),
+        )
+
+    def _delete_scan_rows(
+        self, conn: sqlite3.Connection, target_ids: list[str]
+    ) -> list[str]:
+        if not target_ids:
+            return []
+        for start in range(0, len(target_ids), 400):
+            chunk = target_ids[start : start + 400]
+            placeholders = ",".join("?" for _ in chunk)
+            conn.execute(
+                f"DELETE FROM checklist_progress WHERE report_id IN ({placeholders})",
+                chunk,
+            )
+            conn.execute(
+                f"DELETE FROM report_translations WHERE report_id IN ({placeholders})",
+                chunk,
+            )
+            conn.execute(
+                f"DELETE FROM treatment_plans WHERE report_id IN ({placeholders})",
+                chunk,
+            )
+            conn.execute(
+                f"DELETE FROM scan_history WHERE report_id IN ({placeholders})",
+                chunk,
+            )
+        return list(target_ids)
+
+    def _remove_orphan_thumbnails(self, thumb_refs: list[str]) -> None:
+        for ref in thumb_refs:
+            thumb_path = self._resolve_safe_thumb_path(ref)
+            if thumb_path is not None and thumb_path.is_file():
+                try:
+                    thumb_path.unlink()
+                except OSError as exc:
+                    _db_logger.warning(
+                        "Failed to remove orphan thumbnail %s: %s", ref, exc
+                    )
 
     def get_scan_thumbnail_path(self, report_id: str) -> Path | None:
         clean_id = (report_id or "").strip()
@@ -1007,20 +1318,90 @@ class ChatDatabase:
             return False
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT thumbnail_ref FROM scan_history WHERE report_id = ?", (clean_id,)
+                "SELECT report_id, thumbnail_ref FROM scan_history WHERE report_id = ?",
+                (clean_id,),
             ).fetchone()
             if row is None:
                 return False
-            thumb_ref = row["thumbnail_ref"]
-            conn.execute("DELETE FROM scan_history WHERE report_id = ?", (clean_id,))
+            thumb_ref = str(row["thumbnail_ref"] or "")
+            self._delete_scan_rows(conn, [clean_id])
 
-        thumb_path = self._resolve_safe_thumb_path(thumb_ref)
-        if thumb_path is not None and thumb_path.is_file():
-            try:
-                thumb_path.unlink()
-            except OSError as exc:
-                _db_logger.warning("Failed to remove orphan thumbnail %s: %s", thumb_ref, exc)
+        if thumb_ref:
+            self._remove_orphan_thumbnails([thumb_ref])
         return True
+
+    def bulk_delete_scans(
+        self,
+        *,
+        mode: str,
+        ids: list[str] | None = None,
+        older_than_days: int | None = None,
+        filters: dict[str, str] | None = None,
+    ) -> dict[str, Any]:
+        target_rows: list[sqlite3.Row] = []
+        with self._connect() as conn:
+            if mode == "ids":
+                clean_ids = [str(item).strip() for item in (ids or []) if str(item).strip()]
+                seen: set[str] = set()
+                unique_ids: list[str] = []
+                for cid in clean_ids:
+                    if cid not in seen:
+                        seen.add(cid)
+                        unique_ids.append(cid)
+                for start in range(0, len(unique_ids), 400):
+                    chunk = unique_ids[start : start + 400]
+                    placeholders = ",".join("?" for _ in chunk)
+                    rows = conn.execute(
+                        f"SELECT report_id, thumbnail_ref FROM scan_history WHERE report_id IN ({placeholders})",
+                        chunk,
+                    ).fetchall()
+                    target_rows.extend(rows)
+            elif mode == "missing_photo":
+                all_rows = conn.execute(
+                    "SELECT report_id, thumbnail_ref FROM scan_history"
+                ).fetchall()
+                target_rows = [r for r in all_rows if not self._row_has_photo(r)]
+            elif mode == "older_than_days":
+                days = int(older_than_days or 0)
+                cutoff_dt = datetime.now(timezone.utc) - timedelta(days=days)
+                all_rows = conn.execute(
+                    "SELECT report_id, thumbnail_ref, created_at FROM scan_history"
+                ).fetchall()
+                for r in all_rows:
+                    parsed_dt = self._parse_iso_dt(r["created_at"])
+                    if parsed_dt is not None and parsed_dt < cutoff_dt:
+                        target_rows.append(r)
+            elif mode == "filtered":
+                flt = filters or {}
+                where_sql, params = self._build_scan_filter_sql(
+                    flower=flt.get("flower", "all"),
+                    result_type=flt.get("result_type", "all"),
+                    severity=flt.get("severity", "all"),
+                    q=flt.get("q", ""),
+                    date_from=flt.get("date_from", ""),
+                    date_to=flt.get("date_to", ""),
+                )
+                target_rows = conn.execute(
+                    f"SELECT report_id, thumbnail_ref FROM scan_history s {where_sql}",
+                    params,
+                ).fetchall()
+            elif mode == "all":
+                target_rows = conn.execute(
+                    "SELECT report_id, thumbnail_ref FROM scan_history"
+                ).fetchall()
+
+            deleted_ids = [str(r["report_id"]) for r in target_rows]
+            thumb_refs = [str(r["thumbnail_ref"] or "") for r in target_rows if r["thumbnail_ref"]]
+            if deleted_ids:
+                self._delete_scan_rows(conn, deleted_ids)
+
+        if thumb_refs:
+            self._remove_orphan_thumbnails(thumb_refs)
+
+        return {
+            "deleted_count": len(deleted_ids),
+            "deleted_ids": deleted_ids,
+        }
 
     def compare_scans(self, from_report_id: str, to_report_id: str) -> dict[str, Any] | None:
         from_scan = self.get_scan(from_report_id)

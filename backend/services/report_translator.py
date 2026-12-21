@@ -626,6 +626,21 @@ class ReportTranslatorService:
                     "category": d.get("category", "") or "",
                     "severity": d.get("severity", "") or "",
                     "description": d.get("description", "") or "",
+                    "affected_parts": (
+                        []
+                        if (d.get("category") or "").strip().lower() == "healthy"
+                        else ((d.get("overview") or {}).get("affected_parts") or [])
+                    ),
+                    "symptoms": d.get("symptoms") or [],
+                    "spread_mechanism": (
+                        ""
+                        if (d.get("category") or "").strip().lower() == "healthy"
+                        else ((d.get("overview") or {}).get("spread_mechanism") or "")
+                    ),
+                    "favourable_conditions": (
+                        (d.get("additional_info") or {}).get("favourable_conditions")
+                        or ""
+                    ),
                 }
                 for d in diseases
             ],

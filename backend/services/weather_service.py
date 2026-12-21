@@ -122,7 +122,7 @@ def evaluate_spray_slot(
 
 
 def _find_best_spray_window(slots: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Locate the earliest continuous 2-3h Favourable daylight window (or 1h fallback)."""
+    """Locate the earliest full continuous Favourable daylight run (>=2h, or 1h fallback)."""
     best_span: list[dict[str, Any]] | None = None
     run: list[dict[str, Any]] = []
 
@@ -135,22 +135,19 @@ def _find_best_spray_window(slots: list[dict[str, Any]]) -> dict[str, Any] | Non
                     run.append(slot)
                 else:
                     if len(run) >= 2:
-                        best_span = run[:3]
+                        best_span = list(run)
                         break
                     run = [slot]
             else:
                 run = [slot]
-            if len(run) >= 3:
-                best_span = run[:3]
-                break
         else:
             if len(run) >= 2:
-                best_span = run[:3]
+                best_span = list(run)
                 break
             run = []
 
     if best_span is None and len(run) >= 2:
-        best_span = run[:3]
+        best_span = list(run)
     if best_span is None:
         single = next((s for s in slots if s.get("rating") == "favourable"), None)
         if single:
@@ -427,3 +424,4 @@ class OpenMeteoWeatherService:
                 "geocode": ATTRIBUTION_GEOCODE,
             },
         }
+

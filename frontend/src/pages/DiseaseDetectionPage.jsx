@@ -1,19 +1,44 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import DiseaseChatWidget from '../components/disease/DiseaseChatWidget'
 import DiseaseResultsView from '../components/disease/DiseaseResultsView'
 import ImageUploadPanel from '../components/disease/ImageUploadPanel'
-import { ArrowLeftIcon } from '../components/Icons'
+import PathologyPreviewModal from '../components/disease/PathologyPreviewModal'
+import ReferenceLibraryModal from '../components/disease/ReferenceLibraryModal'
+import { resolvePathologyTone } from '../utils/pathologyHelpers'
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ClockHistoryIcon,
+  InfoCircleIcon,
+} from '../components/Icons'
+import SprayWindowWidget from '../components/weather/SprayWindowWidget'
 import { useLanguage } from '../context/useLanguage'
 import { getFlowerById } from '../data/flowers'
+import { getLocaleForLanguage } from '../i18n'
 import {
   fetchApiHealth,
   fetchDiseaseInfo,
   fetchSavedScan,
+  fetchScanHistory,
   fetchSupportedDiseases,
   predictPlantDisease,
 } from '../services/diseaseApi'
 import './DiseaseDetectionPage.css'
+
+function formatShortScanDate(isoStr, locale) {
+  if (!isoStr) return ''
+  try {
+    const dt = new Date(isoStr)
+    if (Number.isNaN(dt.getTime())) return ''
+    return dt.toLocaleDateString(locale || undefined, {
+      month: 'short',
+      day: 'numeric',
+    })
+  } catch {
+    return ''
+  }
+}
 
 function DiseaseDetectionContent({ flower }) {
   const { language, t } = useLanguage()
@@ -23,6 +48,7 @@ function DiseaseDetectionContent({ flower }) {
 
   const [selectedFile, setSelectedFile] = useState(null)
   const [previewUrl, setPreviewUrl] = useState('')
+  const [plantLabel, setPlantLabel] = useState('')
   const [savedThumbnailUrl, setSavedThumbnailUrl] = useState('')
   const [loadedSavedId, setLoadedSavedId] = useState(null)
   const isLoadingSavedReport = Boolean(savedReportId && loadedSavedId !== savedReportId)
@@ -35,12 +61,27 @@ function DiseaseDetectionContent({ flower }) {
   const [modelStatus, setModelStatus] = useState(null)
   const [backendOnline, setBackendOnline] = useState(null)
   const [supportedDiseases, setSupportedDiseases] = useState([])
+  const [recentScans, setRecentScans] = useState([])
+  const [isRefLibraryOpen, setIsRefLibraryOpen] = useState(false)
+  const [activeCatalogModalId, setActiveCatalogModalId] = useState(null)
   const [demoDiseaseName, setDemoDiseaseName] = useState('')
   const [isLoadingDemo, setIsLoadingDemo] = useState(false)
+
+  const activeCatalogModalItem =
+    supportedDiseases.find((item) => item.id === activeCatalogModalId) || null
+
+  const handleCloseRefLibrary = useCallback(() => {
+    setIsRefLibraryOpen(false)
+  }, [])
+
+  const handleClosePreviewModal = useCallback(() => {
+    setActiveCatalogModalId(null)
+  }, [])
 
   const flowerName = t(`flowers.${flower.id}.name`)
   const scientificName = t(`flowers.${flower.id}.scientificName`)
   const flowerLower = language === 'en' ? flowerName.toLowerCase() : flowerName
+  const locale = getLocaleForLanguage(language)
 
   useEffect(() => {
     if (!savedReportId) {
@@ -129,6 +170,27 @@ function DiseaseDetectionContent({ flower }) {
     }
   }, [flower.id, language])
 
+  useEffect(() => {
+    if (savedReportId || predictionResult) {
+      return undefined
+    }
+    let active = true
+
+    fetchScanHistory({ flower: flower.id, limit: 3 })
+      .then((data) => {
+        if (!active) return
+        setRecentScans(Array.isArray(data.scans) ? data.scans.slice(0, 3) : [])
+      })
+      .catch(() => {
+        if (!active) return
+        setRecentScans([])
+      })
+
+    return () => {
+      active = false
+    }
+  }, [flower.id, savedReportId, predictionResult])
+
   const handleSelectFile = (file) => {
     if (previewUrl && previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(previewUrl)
@@ -157,6 +219,7 @@ function DiseaseDetectionContent({ flower }) {
 
   const handleAnalyzeAnother = () => {
     handleRemoveFile()
+    setPlantLabel('')
     setPredictionResult(null)
     setTranslatedReports({})
     setActiveReportLang(null)
@@ -185,6 +248,7 @@ function DiseaseDetectionContent({ flower }) {
       const response = await predictPlantDisease({
         file: selectedFile,
         flowerId: flower.id,
+        plantLabel,
       })
       setActiveReportLang(language)
       setPredictionResult(response)
@@ -230,10 +294,10 @@ function DiseaseDetectionContent({ flower }) {
 
   const showDiseaseChat = Boolean(
     predictionResult?.success &&
-      !predictionResult?.is_demo_preview &&
-      !predictionResult?.is_healthy &&
-      !predictionResult?.is_inconclusive &&
-      modelStatus?.ready,
+    !predictionResult?.is_demo_preview &&
+    !predictionResult?.is_healthy &&
+    !predictionResult?.is_inconclusive &&
+    modelStatus?.ready,
   )
 
   return (
@@ -246,13 +310,12 @@ function DiseaseDetectionContent({ flower }) {
           </Link>
 
           <div
-            className={`backend-status ${
-              backendOnline === false
+            className={`backend-status ${backendOnline === false
                 ? 'backend-status--offline'
                 : modelStatus?.ready
                   ? 'backend-status--ready'
                   : 'backend-status--pending'
-            }`}
+              }`}
             title={
               modelStatus?.ready && modelStatus?.framework
                 ? t('detectionPage.engineTooltip', modelStatus.framework)
@@ -380,51 +443,128 @@ function DiseaseDetectionContent({ flower }) {
             )}
 
             <ImageUploadPanel
+              flowerId={flower.id}
               flowerName={flowerName}
               flowerLower={flowerLower}
               selectedFile={selectedFile}
               previewUrl={previewUrl}
+              plantLabel={plantLabel}
               isAnalyzing={isAnalyzing}
               errorInfo={errorInfo}
               modelStatus={modelStatus}
               onSelectFile={handleSelectFile}
               onRemoveFile={handleRemoveFile}
+              onPlantLabelChange={setPlantLabel}
               onAnalyze={handleAnalyze}
               onOpenDemoFromAlert={
                 supportedDiseases.length > 0 ? handleOpenDemoPreview : undefined
               }
             />
 
-            {supportedDiseases.length > 0 && (
+            <div className="detection-weather-dock">
+              <SprayWindowWidget compact collapsible defaultOpen={false} />
+            </div>
+
+            {recentScans.length > 0 && (
               <section
-                className="catalog-preview"
-                aria-label={t('detectionPage.catalogAria', flowerName)}
+                className="recent-scans screen-only"
+                aria-label={t('detectionPage.recentScansAria', flowerName)}
               >
-                <div className="catalog-preview__head">
-                  <h2>{t('detectionPage.catalogHeading', flowerName)}</h2>
-                  <p>{t('detectionPage.catalogSubtitle', flowerLower)}</p>
+                <div className="recent-scans__label">
+                  <ClockHistoryIcon size={15} />
+                  <span>{t('detectionPage.recentScansLabel', flowerName)}</span>
                 </div>
 
-                <div className="catalog-preview__grid">
-                  {supportedDiseases.map((item) => (
-                    <article key={item.id} className="catalog-preview__card">
-                      <div className="catalog-preview__top">
-                        <h3>{item.name}</h3>
-                        <span className="catalog-preview__cat">
-                          {item.category}
-                        </span>
-                      </div>
-                      {item.scientific_name && (
-                        <p className="catalog-preview__sci">
-                          {item.scientific_name}
-                        </p>
-                      )}
-                      <p className="catalog-preview__desc">{item.description}</p>
-                    </article>
-                  ))}
+                <div className="recent-scans__list">
+                  {recentScans.map((scan) => {
+                    const statusTone = scan.is_inconclusive
+                      ? 'inconclusive'
+                      : scan.is_healthy
+                        ? 'healthy'
+                        : 'detected'
+                    const conditionLabel = scan.is_inconclusive
+                      ? t('history.needsLookBadge')
+                      : scan.is_healthy
+                        ? t('history.healthyBadge')
+                        : scan.condition_name
+                    const shortDate = formatShortScanDate(scan.created_at, locale)
+
+                    return (
+                      <Link
+                        key={scan.report_id}
+                        to={`/flower/${flower.id}/disease-detection?reportId=${encodeURIComponent(scan.report_id)}`}
+                        className="recent-scans__pill"
+                      >
+                        <span
+                          className={`recent-scans__dot recent-scans__dot--${statusTone}`}
+                          aria-hidden="true"
+                        />
+                        <span className="recent-scans__cond">{conditionLabel}</span>
+                        {scan.plant_label && (
+                          <span className="recent-scans__plant">
+                            · {scan.plant_label}
+                          </span>
+                        )}
+                        {shortDate && (
+                          <span className="recent-scans__date">· {shortDate}</span>
+                        )}
+                      </Link>
+                    )
+                  })}
                 </div>
+
+                <Link to="/history" className="recent-scans__all">
+                  <span>{t('detectionPage.recentScansViewAll')}</span>
+                  <ArrowRightIcon size={13} />
+                </Link>
               </section>
             )}
+
+            {supportedDiseases.length > 0 && (() => {
+              const diseaseCount = supportedDiseases.filter(
+                (item) =>
+                  !item.is_healthy && resolvePathologyTone(item) !== 'healthy',
+              ).length
+              return (
+                <>
+                  <div
+                    className="ref-library-bar screen-only"
+                    aria-label={t('detectionPage.catalogAria', flowerName)}
+                  >
+                    <div className="ref-library-bar__info">
+                      <InfoCircleIcon size={15} />
+                      <span>{t('detectionPage.refBarText', diseaseCount)}</span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="ref-library-bar__btn"
+                      onClick={() => setIsRefLibraryOpen(true)}
+                    >
+                      <span>{t('detectionPage.refBarBtn')}</span>
+                      <ArrowRightIcon size={13} />
+                    </button>
+                  </div>
+
+                  <ReferenceLibraryModal
+                    isOpen={isRefLibraryOpen}
+                    isPaused={Boolean(activeCatalogModalItem)}
+                    flowerName={flowerName}
+                    diseaseCount={diseaseCount}
+                    diseases={supportedDiseases}
+                    onSelectCondition={(conditionId) =>
+                      setActiveCatalogModalId(conditionId)
+                    }
+                    onClose={handleCloseRefLibrary}
+                  />
+                </>
+              )
+            })()}
+
+            <PathologyPreviewModal
+              item={activeCatalogModalItem}
+              onClose={handleClosePreviewModal}
+            />
           </>
         )}
       </div>

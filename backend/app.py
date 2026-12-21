@@ -88,6 +88,35 @@ _PASSIVE_HEALTHY_STEP_PATTERNS = (
 )
 
 
+_AFFECTED_PART_TAG_RULES = (
+    ("roots_crown", re.compile(r"\b(roots?|plant crown)\b", re.I)),
+    ("buds_petals", re.compile(r"\b(buds?|petals?|florets?)\b", re.I)),
+    ("leaves", re.compile(r"\b(leaf|leaves|foliage|rosette)\b", re.I)),
+    ("flower_stalks", re.compile(r"\bflower\s+stalks?\b|\bpedicels?\b", re.I)),
+    ("stems_canes", re.compile(r"\b(stems?|canes?|shoots?)\b", re.I)),
+    ("petioles", re.compile(r"\bpetioles?\b", re.I)),
+)
+
+
+def _extract_affected_part_tags(
+    affected_parts: list[Any] | None, *, is_healthy: bool = False
+) -> list[str]:
+    """Extract up to 3 concise canonical part tags strictly from existing affected_parts."""
+    if is_healthy or not isinstance(affected_parts, list):
+        return []
+    tags: list[str] = []
+    for raw_item in affected_parts:
+        text = str(raw_item or "").strip()
+        if not text or text.lower().startswith("none"):
+            continue
+        for tag_key, pattern in _AFFECTED_PART_TAG_RULES:
+            if pattern.search(text) and tag_key not in tags:
+                tags.append(tag_key)
+                if len(tags) >= 3:
+                    return tags
+    return tags
+
+
 def _count_checklist_items(report_payload: dict[str, Any]) -> int:
     if report_payload.get("is_inconclusive"):
         return 0
@@ -602,6 +631,7 @@ def _handle_gemini_prediction(
                 pil_image=processed.image,
                 checklist_total=0,
                 plant_label=plant_label,
+                image_hash=getattr(processed, "sha256", None) or None,
             )
         except ChatDatabaseError as exc:
             logger.warning("Failed to save inconclusive scan history for %s: %s", report_id, exc)
@@ -628,6 +658,7 @@ def _handle_gemini_prediction(
             pil_image=processed.image,
             checklist_total=_count_checklist_items(payload),
             plant_label=plant_label,
+            image_hash=getattr(processed, "sha256", None) or None,
         )
     except ChatDatabaseError as exc:
         logger.warning("Failed to save scan history for %s: %s", report_id, exc)
@@ -814,7 +845,7 @@ def create_app(
         lang = (request.args.get("lang") or "en").strip().lower()
         localized_catalog = None
         if lang in {"kn", "hi", "mr"}:
-            catalog_cache_id = f"catalog:{flower_meta['flower_name'].lower()}"
+            catalog_cache_id = f"catalog_v2:{flower_meta['flower_name'].lower()}"
             try:
                 cached_cat = active_chat_db.get_cached_translation(catalog_cache_id, lang)
             except ChatDatabaseError:
@@ -863,6 +894,27 @@ def create_app(
                 if idx < len(translated_items) and isinstance(translated_items[idx], dict)
                 else {}
             )
+            overview = d.get("overview") if isinstance(d.get("overview"), dict) else {}
+            additional_info = (
+                d.get("additional_info")
+                if isinstance(d.get("additional_info"), dict)
+                else {}
+            )
+            raw_category = d.get("category") or ""
+            is_healthy_entry = raw_category.strip().lower() == "healthy"
+            raw_affected_parts = (
+                list(overview.get("affected_parts"))
+                if isinstance(overview.get("affected_parts"), list)
+                else []
+            )
+            raw_symptoms = (
+                list(d.get("symptoms")) if isinstance(d.get("symptoms"), list) else []
+            )
+            raw_spread = str(overview.get("spread_mechanism") or "").strip()
+            raw_favourable = str(
+                additional_info.get("favourable_conditions") or ""
+            ).strip()
+
             response_diseases.append(
                 {
                     "id": d["id"],
@@ -870,9 +922,28 @@ def create_app(
                     "name": t_item.get("name") or d["name"],
                     "scientific_name": t_item.get("scientific_name")
                     or d.get("scientific_name"),
-                    "category": t_item.get("category") or d.get("category"),
+                    "category": t_item.get("category") or raw_category,
+                    "category_key": raw_category,
+                    "is_healthy": is_healthy_entry,
                     "severity": t_item.get("severity") or d.get("severity"),
                     "description": t_item.get("description") or d.get("description"),
+                    "affected_part_tags": _extract_affected_part_tags(
+                        raw_affected_parts, is_healthy=is_healthy_entry
+                    ),
+                    "affected_parts": (
+                        []
+                        if is_healthy_entry
+                        else (t_item.get("affected_parts") or raw_affected_parts)
+                    ),
+                    "symptoms": t_item.get("symptoms") or raw_symptoms,
+                    "spread_mechanism": (
+                        ""
+                        if is_healthy_entry
+                        else (t_item.get("spread_mechanism") or raw_spread)
+                    ),
+                    "favourable_conditions": (
+                        t_item.get("favourable_conditions") or raw_favourable
+                    ),
                 }
             )
 
@@ -1148,6 +1219,7 @@ def create_app(
                 pil_image=processed.image,
                 checklist_total=_count_checklist_items(payload),
                 plant_label=plant_label,
+                image_hash=getattr(processed, "sha256", None) or None,
             )
         except ChatDatabaseError as exc:
             logger.warning("Failed to save local-model scan history: %s", exc)
@@ -1934,11 +2006,10 @@ def create_app(
             slugs.update(allowed)
         return slugs
 
-    @app.get("/api/scans")
-    def list_scan_history():
-        flower_param = (request.args.get("flower") or "all").strip().lower()
+    def _validate_scan_filters(source: Any):
+        flower_param = (source.get("flower") or "all").strip().lower()
         if flower_param not in {"all", "rose", "gerbera"}:
-            return (
+            return None, (
                 jsonify(
                     {
                         "success": False,
@@ -1948,12 +2019,110 @@ def create_app(
                 ),
                 400,
             )
+
+        result_type = (source.get("result_type") or "all").strip().lower()
+        if result_type not in {"all", "healthy", "diseased", "inconclusive"}:
+            return None, (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_FILTER",
+                        "message": "result_type must be 'all', 'healthy', 'diseased', or 'inconclusive'.",
+                    }
+                ),
+                400,
+            )
+
+        severity = (source.get("severity") or "all").strip().lower()
+        if severity not in {"all", "high", "moderate", "low"}:
+            return None, (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_FILTER",
+                        "message": "severity must be 'all', 'high', 'moderate', or 'low'.",
+                    }
+                ),
+                400,
+            )
+
+        q_text = str(source.get("q") or "").strip()[:100]
+        date_from = str(source.get("date_from") or "").strip()
+        date_to = str(source.get("date_to") or "").strip()
+        for label_name, date_val in (("date_from", date_from), ("date_to", date_to)):
+            if date_val:
+                if not re.match(r"^\d{4}-\d{2}-\d{2}$", date_val):
+                    return None, (
+                        jsonify(
+                            {
+                                "success": False,
+                                "error_code": "INVALID_DATE",
+                                "message": f"{label_name} must be in YYYY-MM-DD format.",
+                            }
+                        ),
+                        400,
+                    )
+                try:
+                    datetime.strptime(date_val, "%Y-%m-%d")
+                except ValueError:
+                    return None, (
+                        jsonify(
+                            {
+                                "success": False,
+                                "error_code": "INVALID_DATE",
+                                "message": f"{label_name} is not a valid calendar date.",
+                            }
+                        ),
+                        400,
+                    )
+
+        return (
+            {
+                "flower": flower_param,
+                "result_type": result_type,
+                "severity": severity,
+                "q": q_text,
+                "date_from": date_from,
+                "date_to": date_to,
+            },
+            None,
+        )
+
+    @app.get("/api/scans")
+    def list_scan_history():
+        parsed_filters, filter_err = _validate_scan_filters(request.args)
+        if filter_err is not None:
+            return filter_err
+
+        sort_param = (request.args.get("sort") or "newest").strip().lower()
+        if sort_param not in {"newest", "oldest", "severity"}:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_FILTER",
+                        "message": "sort must be 'newest', 'oldest', or 'severity'.",
+                    }
+                ),
+                400,
+            )
+
         try:
             limit_val = int(request.args.get("limit") or 50)
         except (TypeError, ValueError):
             limit_val = 50
         try:
-            scans = active_chat_db.list_scans(flower=flower_param, limit=limit_val)
+            offset_val = max(0, int(request.args.get("offset") or 0))
+        except (TypeError, ValueError):
+            offset_val = 0
+
+        try:
+            result = active_chat_db.query_scans(
+                **parsed_filters,
+                sort=sort_param,
+                limit=limit_val,
+                offset=offset_val,
+            )
         except ChatDatabaseError:
             return (
                 jsonify(
@@ -1965,7 +2134,14 @@ def create_app(
                 ),
                 500,
             )
-        return jsonify({"success": True, "scans": scans})
+        return jsonify(
+            {
+                "success": True,
+                "scans": result["scans"],
+                "filtered_count": result["filtered_count"],
+                "stats": result["stats"],
+            }
+        )
 
     @app.get("/api/scans/compare")
     def compare_saved_scans():
@@ -2073,6 +2249,243 @@ def create_app(
         resp = send_file(thumb_path, mimetype="image/jpeg")
         resp.headers["Cache-Control"] = "public, max-age=86400"
         return resp
+
+    @app.patch("/api/scans/<report_id>")
+    def update_saved_scan(report_id: str):
+        clean_id = report_id.strip()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_JSON",
+                        "message": "Request body must be valid JSON.",
+                    }
+                ),
+                400,
+            )
+
+        kwargs: dict[str, Any] = {}
+        if "plant_label" in payload:
+            raw_label = payload.get("plant_label")
+            if raw_label is not None and not isinstance(raw_label, str):
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "INVALID_REQUEST",
+                            "message": "plant_label must be a string.",
+                        }
+                    ),
+                    400,
+                )
+            kwargs["plant_label"] = raw_label or ""
+
+        if "is_pinned" in payload:
+            raw_pinned = payload.get("is_pinned")
+            if isinstance(raw_pinned, bool):
+                kwargs["is_pinned"] = raw_pinned
+            elif isinstance(raw_pinned, int) and raw_pinned in (0, 1):
+                kwargs["is_pinned"] = bool(raw_pinned)
+            else:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "INVALID_REQUEST",
+                            "message": "is_pinned must be a boolean.",
+                        }
+                    ),
+                    400,
+                )
+
+        if not kwargs:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_REQUEST",
+                        "message": "Provide plant_label and/or is_pinned to update.",
+                    }
+                ),
+                400,
+            )
+
+        try:
+            updated = active_chat_db.update_scan_metadata(clean_id, **kwargs)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to update saved scan metadata.",
+                    }
+                ),
+                500,
+            )
+        if updated is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "SCAN_NOT_FOUND",
+                        "message": "Saved scan was not found.",
+                    }
+                ),
+                404,
+            )
+        return jsonify({"success": True, "scan": updated})
+
+    @app.post("/api/scans/bulk-delete")
+    def bulk_delete_saved_scans():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_JSON",
+                        "message": "Request body must be valid JSON.",
+                    }
+                ),
+                400,
+            )
+
+        explicit_mode = str(payload.get("mode") or "").strip().lower()
+        inferred_modes = [
+            key
+            for key in ("ids", "missing_photo", "older_than_days", "filtered", "all")
+            if key in payload and payload.get(key) not in (None, False)
+        ]
+        if not explicit_mode:
+            if len(inferred_modes) == 1:
+                explicit_mode = inferred_modes[0]
+            else:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "INVALID_BULK_DELETE_MODE",
+                            "message": "Specify exactly one bulk-delete mode.",
+                        }
+                    ),
+                    400,
+                )
+
+        if explicit_mode not in {"ids", "missing_photo", "older_than_days", "filtered", "all"}:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_BULK_DELETE_MODE",
+                        "message": "Bulk-delete mode must be ids, missing_photo, older_than_days, filtered, or all.",
+                    }
+                ),
+                400,
+            )
+
+        ids_arg: list[str] | None = None
+        days_arg: int | None = None
+        filters_arg: dict[str, str] | None = None
+
+        if explicit_mode == "ids":
+            raw_ids = payload.get("ids")
+            if not isinstance(raw_ids, list) or not raw_ids:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "INVALID_REQUEST",
+                            "message": "Provide a non-empty list of scan IDs to delete.",
+                        }
+                    ),
+                    400,
+                )
+            ids_arg = [str(item).strip() for item in raw_ids if isinstance(item, str) and item.strip()]
+            if not ids_arg:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "INVALID_REQUEST",
+                            "message": "Provide at least one valid scan ID.",
+                        }
+                    ),
+                    400,
+                )
+        elif explicit_mode == "older_than_days":
+            raw_days = payload.get("days")
+            if raw_days is None and "older_than_days" in payload and not isinstance(payload.get("older_than_days"), bool):
+                raw_days = payload.get("older_than_days")
+            if isinstance(raw_days, bool) or raw_days is None:
+                days_val = -1
+            else:
+                try:
+                    days_val = int(raw_days)
+                except (TypeError, ValueError):
+                    days_val = -1
+            if days_val < 1:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "INVALID_REQUEST",
+                            "message": "older_than_days requires a positive integer >= 1.",
+                        }
+                    ),
+                    400,
+                )
+            days_arg = days_val
+        elif explicit_mode == "filtered":
+            raw_filter_source = (
+                payload.get("filters")
+                if isinstance(payload.get("filters"), dict)
+                else payload
+            )
+            filters_arg, filter_err = _validate_scan_filters(raw_filter_source)
+            if filter_err is not None:
+                return filter_err
+        elif explicit_mode == "all":
+            if payload.get("confirm") is not True:
+                return (
+                    jsonify(
+                        {
+                            "success": False,
+                            "error_code": "CONFIRMATION_REQUIRED",
+                            "message": "Clearing all scan history requires confirm: true.",
+                        }
+                    ),
+                    400,
+                )
+
+        try:
+            outcome = active_chat_db.bulk_delete_scans(
+                mode=explicit_mode,
+                ids=ids_arg,
+                older_than_days=days_arg,
+                filters=filters_arg,
+            )
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to complete bulk delete.",
+                    }
+                ),
+                500,
+            )
+
+        return jsonify(
+            {
+                "success": True,
+                "deleted_count": outcome["deleted_count"],
+                "deleted_ids": outcome["deleted_ids"],
+            }
+        )
 
     @app.delete("/api/scans/<report_id>")
     def delete_saved_scan(report_id: str):
