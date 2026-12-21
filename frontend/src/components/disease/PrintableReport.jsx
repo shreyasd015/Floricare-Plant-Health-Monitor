@@ -1,5 +1,23 @@
-import { useLanguage } from '../../context/useLanguage'
 import { isHealthyReport, isPlaceholderScientificName } from '../../data/careChecklist'
+import {
+  getLocaleForLanguage,
+  normalizeLanguageCode,
+  SUPPORTED_LANGUAGES,
+  translateKey,
+} from '../../i18n'
+import { buildPreventionEntries } from '../../utils/preventionHelpers'
+import {
+  formatObservedClue,
+  getCauseIconKind,
+} from '../../utils/symptomFormatters'
+import {
+  CauseKindIcon,
+  HighlightedCauseText,
+} from './CauseDisplayHelpers'
+import {
+  HighlightedPreventionText,
+  PreventionCardIcon,
+} from './PreventionDisplayHelpers'
 
 function formatScanTime(isoString, locale) {
   try {
@@ -14,6 +32,13 @@ function formatScanTime(isoString, locale) {
   } catch {
     return new Date().toLocaleString()
   }
+}
+
+function isPrintSlugLike(value) {
+  const clean = (value || '').trim()
+  if (!clean || /\s/.test(clean)) return false
+  if (clean.toLowerCase() === 'inconclusive_or_other') return true
+  return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(clean)
 }
 
 export default function PrintableReport({
@@ -31,11 +56,23 @@ export default function PrintableReport({
   treatmentLogs = [],
   showSeverityClarifyNote = false,
 }) {
-  const { languages, locale, t } = useLanguage()
+  const resolvedLanguage = normalizeLanguageCode(language)
+  const languages = SUPPORTED_LANGUAGES
+  const locale = getLocaleForLanguage(resolvedLanguage)
+  const t = (keyPath, ...args) => translateKey(resolvedLanguage, keyPath, ...args)
   const isHomeAudience = audience === 'home'
   const langMeta =
-    languages.find((item) => item.code === language) || languages[0]
-  const isHealthy = isHealthyReport(result, englishResult)
+    languages.find((item) => item.code === resolvedLanguage) || languages[0]
+  const isInconclusive = Boolean(
+    result.is_inconclusive ||
+      englishResult?.is_inconclusive ||
+      (englishResult?.category || result.category || '').trim().toLowerCase() ===
+        'inconclusive' ||
+      (englishResult?.disease || result.disease || '').trim() ===
+        'Needs Closer Look',
+  )
+  const isHealthy = !isInconclusive && isHealthyReport(result, englishResult)
+  const certaintyLabels = labels.certainty || {}
   const overview = result.overview_details || {}
   const treatmentsCatalog = result.treatments_catalog || null
   const officialPortals =
@@ -45,6 +82,36 @@ export default function PrintableReport({
   const prevention = result.prevention_details || {}
   const additional = result.additional_info || {}
   const aiObs = result.ai_observations || {}
+  const printObservedClues = (
+    aiObs.observed_visual_clues?.length > 0
+      ? aiObs.observed_visual_clues
+      : aiObs.observed_symptoms || []
+  )
+    .map((s) => formatObservedClue(s))
+    .filter((s) => s && !isPrintSlugLike(s))
+  const printLookalikes = (aiObs.possible_lookalikes || []).filter(Boolean)
+  const printQuickChecks = (aiObs.quick_checks || []).filter(Boolean)
+  const rawPrintObs = (
+    aiObs.observed_note ||
+    aiObs.visual_reasoning ||
+    aiObs.candidate_differential ||
+    ''
+  ).trim()
+  const printCandidateDiff =
+    rawPrintObs && !isPrintSlugLike(rawPrintObs)
+      ? rawPrintObs
+      : printObservedClues.join('; ')
+  const rawPrintSeverity = (result.severity_explanation || '').trim()
+  const safePrintSeverityExplanation =
+    rawPrintSeverity && !isPrintSlugLike(rawPrintSeverity)
+      ? rawPrintSeverity
+      : isHealthy
+        ? labels.healthySourceNote
+        : labels.severitySourceKb
+  const printRetakeTip =
+    aiObs.retake_tip && !isPrintSlugLike(aiObs.retake_tip)
+      ? aiObs.retake_tip
+      : ''
   const references =
     result.references?.length > 0
       ? result.references
@@ -58,7 +125,7 @@ export default function PrintableReport({
     (flowerKey ? t(`flowers.${flowerKey}.name`) : '') ||
     result.flower
   const localizedFlowerSci =
-    language === 'en'
+    resolvedLanguage === 'en'
       ? englishResult?.scientific_name || ''
       : (flowerKey ? t(`flowers.${flowerKey}.scientificName`) : '') || ''
 
@@ -100,31 +167,13 @@ export default function PrintableReport({
     Boolean(result.scientific_name) &&
     !isPlaceholderScientificName(englishResult?.scientific_name)
 
-  const preventionLabels = labels.prevention || {}
-  const preventionRows = [
-    {
-      label: preventionLabels.watering_practices,
-      value: prevention.watering_practices,
-    },
-    { label: preventionLabels.soil_management, value: prevention.soil_management },
-    { label: preventionLabels.plant_spacing, value: prevention.plant_spacing },
-    {
-      label: preventionLabels.sunlight_and_ventilation,
-      value: prevention.sunlight_and_ventilation,
-    },
-    {
-      label: preventionLabels.hygiene_and_sanitation,
-      value: prevention.hygiene_and_sanitation,
-    },
-    {
-      label: preventionLabels.regular_inspection,
-      value: prevention.regular_inspection,
-    },
-    {
-      label: preventionLabels.preventive_practices,
-      value: prevention.preventive_practices,
-    },
-  ].filter((item) => Boolean(item.value))
+  const preventionRows = buildPreventionEntries(
+    prevention,
+    englishResult?.prevention_details || {},
+    labels.prevention || {},
+  )
+  const hasOddPrintPrevention =
+    preventionRows.length > 1 && preventionRows.length % 2 === 1
 
   return (
     <article className="print-report" aria-hidden="true">
@@ -156,7 +205,7 @@ export default function PrintableReport({
         </div>
       </header>
 
-      {language !== 'en' && (
+      {resolvedLanguage !== 'en' && (
         <p className="print-report__note">{labels.translationNotice}</p>
       )}
 
@@ -170,26 +219,36 @@ export default function PrintableReport({
           </div>
         )}
         <div className="print-report__assessment">
-          <h2>{isHealthy ? labels.healthyBannerTitle : labels.printPreliminary}</h2>
+          <h2>
+            {isInconclusive
+              ? certaintyLabels.inconclusivePrintTitle
+              : isHealthy
+                ? labels.healthyBannerTitle
+                : labels.printPreliminary}
+          </h2>
           <p className="print-report__disease">
-            <strong>{result.disease}</strong>
+            <strong>
+              {isInconclusive ? certaintyLabels.inconclusiveTitle : result.disease}
+            </strong>
             {showDiseaseSci ? ` (${result.scientific_name})` : ''}
           </p>
-          <p>
-            <strong>
-              {isHealthy ? labels.healthStatusHeading : labels.severityHeading}:
-            </strong>{' '}
-            {isHealthy
-              ? labels.routineCareBadge
-              : result.severity_label || result.severity}{' '}
-            — {result.severity_explanation}
-          </p>
-          {!isHealthy && showSeverityClarifyNote && (
+          {!isInconclusive && (
+            <p>
+              <strong>
+                {isHealthy ? labels.healthStatusHeading : labels.severityHeading}:
+              </strong>{' '}
+              {isHealthy
+                ? labels.routineCareBadge
+                : result.severity_label || result.severity}{' '}
+              — {safePrintSeverityExplanation}
+            </p>
+          )}
+          {!isHealthy && !isInconclusive && showSeverityClarifyNote && (
             <p className="print-report__clarify">{labels.severityClarifyNote}</p>
           )}
-          {aiObs.visual_reasoning && (
+          {printCandidateDiff && (
             <p>
-              <strong>{labels.printVisualObs}</strong> {aiObs.visual_reasoning}
+              <strong>{labels.printVisualObs}</strong> {printCandidateDiff}
             </p>
           )}
           {result.image_metadata && (
@@ -201,12 +260,12 @@ export default function PrintableReport({
               )}
             </p>
           )}
-          {!isHealthy && aiObs.observed_symptoms?.length > 0 && (
+          {!isHealthy && printObservedClues.length > 0 && (
             <div>
               <strong>{labels.printVisibleSymptoms}</strong>
               <ul>
-                {aiObs.observed_symptoms.map((s) => (
-                  <li key={s}>{s}</li>
+                {printObservedClues.map((formatted) => (
+                  <li key={formatted}>{formatted}</li>
                 ))}
               </ul>
             </div>
@@ -214,7 +273,38 @@ export default function PrintableReport({
         </div>
       </section>
 
-      {isHealthy ? (
+      {isInconclusive ? (
+        <section className="print-report__section">
+          <h2>{certaintyLabels.inconclusiveBadge}</h2>
+          <p>{certaintyLabels.inconclusiveSubtitle}</p>
+          {printLookalikes.length > 0 && (
+            <p>
+              <strong>{certaintyLabels.inconclusiveLookalikesHeading}:</strong>{' '}
+              {printLookalikes.join(', ')}
+            </p>
+          )}
+          {printQuickChecks.length > 0 && (
+            <div>
+              <strong>{certaintyLabels.inconclusiveChecksHeading}:</strong>
+              <ul>
+                {printQuickChecks.map((chk) => (
+                  <li key={chk}>{chk}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {printRetakeTip && (
+            <p>
+              <strong>{certaintyLabels.inconclusiveRetakeHeading}:</strong>{' '}
+              {printRetakeTip}
+            </p>
+          )}
+          <p className="print-report__kvk">{labels.kvkAdvice}</p>
+          <p className="print-report__kcc">
+            <strong>{labels.kccTitle}:</strong> {labels.kccNumber} ({labels.kccHours})
+          </p>
+        </section>
+      ) : isHealthy ? (
         <>
           <section className="print-report__section">
             <h2>{labels.whatLooksGoodHeading}</h2>
@@ -224,13 +314,47 @@ export default function PrintableReport({
           {preventionRows.length > 0 && (
             <section className="print-report__section">
               <h2>{labels.printCarePreventionHeading}</h2>
-              <ul className="print-report__prevention">
-                {preventionRows.map((item) => (
-                  <li key={item.label}>
-                    <strong>{item.label}:</strong> {item.value}
-                  </li>
-                ))}
-              </ul>
+              <div className="print-prevention-grid">
+                {preventionRows.map((item, idx) => {
+                  const isFeature =
+                    hasOddPrintPrevention && idx === preventionRows.length - 1
+                  return (
+                    <div
+                      key={item.key}
+                      className={`print-prevention-card${
+                        isFeature ? ' print-prevention-card--feature' : ''
+                      }`}
+                    >
+                      <div className="print-prevention-card__top">
+                        <span className="print-prevention-card__title">
+                          <span
+                            className="print-prevention-card__icon"
+                            aria-hidden="true"
+                          >
+                            <PreventionCardIcon
+                              entryKey={item.key}
+                              isHarvestTopic={item.isHarvestTopic}
+                              size={13}
+                            />
+                          </span>
+                          <strong>{item.label}</strong>
+                        </span>
+                        {item.cadenceLabel && (
+                          <span className="print-prevention-cadence">
+                            {item.cadenceLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p>
+                        <HighlightedPreventionText
+                          text={item.value}
+                          tokenClassName="print-cause-token"
+                        />
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
             </section>
           )}
         </>
@@ -244,22 +368,48 @@ export default function PrintableReport({
                 <strong>{labels.printSpread}</strong> {overview.spread_mechanism}
               </p>
             )}
-            {result.causes?.length > 0 && (
+            {(result.symptoms?.length > 0 || result.causes?.length > 0) && (
               <div className="print-report__cols">
                 <div>
-                  <h3>{labels.tabs.symptoms}</h3>
-                  <ul>
-                    {(result.symptoms || []).map((item) => (
-                      <li key={item}>{item}</li>
+                  <h3>{labels.symptoms.verifiedSymptomsHeading}</h3>
+                  <ul className="print-report__structured-list">
+                    {(result.symptoms || []).map((item, idx) => (
+                      <li key={item} className="print-report__structured-row">
+                        <span className="print-symptom-num">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span>{item}</span>
+                      </li>
                     ))}
                   </ul>
                 </div>
                 <div>
-                  <h3>{labels.printCauses}</h3>
-                  <ul>
-                    {result.causes.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
+                  <h3>{labels.symptoms.causesHeading}</h3>
+                  <ul className="print-report__structured-list">
+                    {(result.causes || []).map((item, idx) => {
+                      const rawEnglish = englishResult?.causes?.[idx] || item
+                      const iconKind = getCauseIconKind(rawEnglish)
+                      return (
+                        <li key={item} className="print-report__structured-row">
+                          <span
+                            className="print-cause-icon"
+                            aria-hidden="true"
+                          >
+                            <CauseKindIcon
+                              kind={iconKind}
+                              size={13}
+                              dotClassName="print-cause-dot"
+                            />
+                          </span>
+                          <span>
+                            <HighlightedCauseText
+                              text={item}
+                              tokenClassName="print-cause-token"
+                            />
+                          </span>
+                        </li>
+                      )
+                    })}
                   </ul>
                 </div>
               </div>
@@ -384,55 +534,106 @@ export default function PrintableReport({
               )}
             </section>
           )}
+
+          {preventionRows.length > 0 && (
+            <section className="print-report__section">
+              <h2>{labels.prevention.headerTitle}</h2>
+              <div className="print-prevention-grid">
+                {preventionRows.map((item, idx) => {
+                  const isFeature =
+                    hasOddPrintPrevention && idx === preventionRows.length - 1
+                  return (
+                    <div
+                      key={item.key}
+                      className={`print-prevention-card${
+                        isFeature ? ' print-prevention-card--feature' : ''
+                      }`}
+                    >
+                      <div className="print-prevention-card__top">
+                        <span className="print-prevention-card__title">
+                          <span
+                            className="print-prevention-card__icon"
+                            aria-hidden="true"
+                          >
+                            <PreventionCardIcon
+                              entryKey={item.key}
+                              isHarvestTopic={item.isHarvestTopic}
+                              size={13}
+                            />
+                          </span>
+                          <strong>{item.label}</strong>
+                        </span>
+                        {item.cadenceLabel && (
+                          <span className="print-prevention-cadence">
+                            {item.cadenceLabel}
+                          </span>
+                        )}
+                      </div>
+                      <p>
+                        <HighlightedPreventionText
+                          text={item.value}
+                          tokenClassName="print-cause-token"
+                        />
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
         </>
       )}
 
-      <section className="print-report__section">
-        <h2>
-          {isHealthy ? labels.routineChecklistHeading : labels.checklistHeading}
-        </h2>
-        <div className="print-report__checklist-grid">
-          {bucketList.map((group) => (
-            <div key={group.id} className="print-report__bucket">
-              <h3>{group.title}</h3>
-              <ul>
-                {group.items.map((item) => {
-                  const checked = Boolean(checkedMap[item.key])
-                  return (
-                    <li key={item.key}>
-                      <span className="print-checkbox">
-                        {checked ? '[✓]' : '[ ]'}
-                      </span>{' '}
-                      <span>{item.text}</span>
-                    </li>
-                  )
-                })}
-              </ul>
+      {!isInconclusive && (
+        <>
+          <section className="print-report__section">
+            <h2>
+              {isHealthy ? labels.routineChecklistHeading : labels.checklistHeading}
+            </h2>
+            <div className="print-report__checklist-grid">
+              {bucketList.map((group) => (
+                <div key={group.id} className="print-report__bucket">
+                  <h3>{group.title}</h3>
+                  <ul>
+                    {group.items.map((item) => {
+                      const checked = Boolean(checkedMap[item.key])
+                      return (
+                        <li key={item.key}>
+                          <span className="print-checkbox">
+                            {checked ? '[✓]' : '[ ]'}
+                          </span>{' '}
+                          <span>{item.text}</span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </section>
 
-      <section className="print-report__section">
-        <h2>
-          {isHealthy ? labels.watchOutHeading : labels.escalationSubheading}
-        </h2>
-        <ul>
-          {labels.redFlags.map((flag) => (
-            <li key={flag}>{flag}</li>
-          ))}
-        </ul>
-        {additional.when_to_consult_expert && (
-          <p className="print-report__expert">
-            <strong>{labels.expertConsultLabel}:</strong>{' '}
-            {additional.when_to_consult_expert}
-          </p>
-        )}
-        <p className="print-report__kvk">{labels.kvkAdvice}</p>
-        <p className="print-report__kcc">
-          <strong>{labels.kccTitle}:</strong> {labels.kccNumber} ({labels.kccHours})
-        </p>
-      </section>
+          <section className="print-report__section">
+            <h2>
+              {isHealthy ? labels.watchOutHeading : labels.escalationSubheading}
+            </h2>
+            <ul>
+              {labels.redFlags.map((flag) => (
+                <li key={flag}>{flag}</li>
+              ))}
+            </ul>
+            {additional.when_to_consult_expert && (
+              <p className="print-report__expert">
+                <strong>{labels.expertConsultLabel}:</strong>{' '}
+                {additional.when_to_consult_expert}
+              </p>
+            )}
+            <p className="print-report__kvk">{labels.kvkAdvice}</p>
+            <p className="print-report__kcc">
+              <strong>{labels.kccTitle}:</strong> {labels.kccNumber} ({labels.kccHours})
+            </p>
+          </section>
+        </>
+      )}
 
       <section className="print-report__section">
         <h2>{labels.referencesSubheading}</h2>

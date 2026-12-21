@@ -1,5 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../../context/useLanguage'
+import {
+  getDictionary,
+  normalizeLanguageCode,
+  resolveLocalizedError,
+  SUPPORTED_LANGUAGES,
+  translateKey,
+} from '../../i18n'
 import {
   buildCareChecklist,
   flattenCareChecklistKeys,
@@ -16,20 +23,79 @@ import {
   startTreatmentPlan,
   translateDiseaseReport,
 } from '../../services/diseaseApi'
+import { buildPreventionEntries } from '../../utils/preventionHelpers'
+import {
+  formatObservedClue,
+  getCauseIconKind,
+} from '../../utils/symptomFormatters'
 import {
   AlertTriangleIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
   CheckDotIcon,
+  CloseIcon,
+  DropletIcon,
+  ExpandIcon,
   ExternalLinkIcon,
   GlobeIcon,
+  InfoCircleIcon,
+  LeafIcon,
+  MicrobeIcon,
   PhoneIcon,
   PrinterIcon,
   ReplaceIcon,
+  ScanEyeIcon,
+  SearchIcon,
   ShieldAlertIcon,
+  SunIcon,
+  TargetIcon,
+  ThermometerIcon,
+  WindIcon,
 } from '../Icons'
 import CareChecklist from './CareChecklist'
+import {
+  CauseKindIcon,
+  HighlightedCauseText,
+} from './CauseDisplayHelpers'
 import './DiseaseResultsView.css'
+import {
+  HighlightedPreventionText,
+  PreventionCardIcon,
+} from './PreventionDisplayHelpers'
 import PrintableReport from './PrintableReport'
 import TreatmentPlaybook from './TreatmentPlaybook'
+
+function isSlugLikeText(value) {
+  const clean = (value || '').trim()
+  if (!clean || /\s/.test(clean)) return false
+  if (clean.toLowerCase() === 'inconclusive_or_other') return true
+  return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(clean)
+}
+
+function getSafeObservedText(aiObs, clues = []) {
+  const raw = (
+    aiObs?.observed_note ||
+    aiObs?.visual_reasoning ||
+    aiObs?.candidate_differential ||
+    ''
+  ).trim()
+  if (raw && !isSlugLikeText(raw)) return raw
+  const usable = (clues || []).filter((item) => item && !isSlugLikeText(item))
+  if (usable.length > 0) {
+    const joined = usable.slice(0, 3).join('; ')
+    return joined.endsWith('.') ? joined : `${joined}.`
+  }
+  return ''
+}
+
+function isInconclusivePayload(activeResult, rawResult) {
+  return Boolean(
+    activeResult?.is_inconclusive ||
+      rawResult?.is_inconclusive ||
+      (rawResult?.category || '').trim().toLowerCase() === 'inconclusive' ||
+      (rawResult?.disease || '').trim() === 'Needs Closer Look',
+  )
+}
 
 function getSeverityTone(severity) {
   const val = (severity || '').toLowerCase()
@@ -45,12 +111,70 @@ function getSeverityTone(severity) {
   return 'moderate'
 }
 
-function shortenBullet(text, maxLen = 92) {
-  const clean = (text || '').trim()
-  if (clean.length <= maxLen) return clean
-  const sliced = clean.slice(0, maxLen)
-  const lastSpace = sliced.lastIndexOf(' ')
-  return `${(lastSpace > 48 ? sliced.slice(0, lastSpace) : sliced).trimEnd()}…`
+function extractSpreadTags(spreadText, spreadLabels = {}) {
+  const raw = (spreadText || '').trim()
+  if (!raw) return []
+  const rules = [
+    { key: 'rainSplash', pattern: /splashing rain|splashing water|rain[- ]?splash/i },
+    { key: 'overheadWatering', pattern: /overhead irrigation|overhead watering/i },
+    { key: 'soilWaterRunoff', pattern: /saturated soil water|drainage runoff/i },
+    { key: 'soilMedia', pattern: /contaminated growing media/i },
+    { key: 'leafWetness', pattern: /leaf wetness|free moisture on|condensation on petals|moist petals/i },
+    { key: 'highHumidity', pattern: /high nighttime humidity|near-saturated humidity|relative humidity exceeds|humidity fluctuates|high humid nights/i },
+    { key: 'airCurrents', pattern: /wind currents|ventilation air|ventilation currents|windborne|airborne conidia|airborne spores|air currents/i },
+    { key: 'pruningTools', pattern: /pruning tools|secateurs/i },
+    { key: 'toolsAndTrays', pattern: /irrigation trays or tools/i },
+    { key: 'plantHandling', pattern: /handling wet plants|worker movement/i },
+    { key: 'nurseryStock', pattern: /infected nursery stock/i },
+    { key: 'plantDebris', pattern: /fallen leaves|decaying blooms|decaying blossoms|old crop debris|infected leaf debris/i },
+  ]
+  const seen = new Set()
+  const tags = []
+  for (const rule of rules) {
+    if (rule.pattern.test(raw) && spreadLabels[rule.key] && !seen.has(rule.key)) {
+      seen.add(rule.key)
+      tags.push(spreadLabels[rule.key])
+    }
+  }
+  return tags.slice(0, 4)
+}
+
+function extractEnvMetrics(favText, overviewLabels = {}) {
+  const raw = (favText || '').trim()
+  if (!raw) return []
+  const metrics = []
+
+  const tempMatch = raw.match(
+    /(\d+(?:\.\d+)?\s*(?:°C)?\s*[–-]\s*\d+(?:\.\d+)?\s*°C)/i,
+  )
+  if (tempMatch) {
+    metrics.push({
+      kind: 'temp',
+      label: overviewLabels.metricTempLabel || 'Ideal temp',
+      value: tempMatch[1].replace(/\s+/g, ''),
+    })
+  }
+
+  const wetMatch = raw.match(/(\d+(?:\s*[–-]\s*\d+)?\+?)\s*hours?/i)
+  if (wetMatch) {
+    metrics.push({
+      kind: 'moisture',
+      value: `${wetMatch[1].replace(/\s+/g, '')} ${overviewLabels.metricWetnessSuffix || 'hrs wetness'}`,
+    })
+  }
+
+  const humMatch = raw.match(
+    /(above\s+)?(>\s*\d+(?:\.\d+)?%?(?:\s*[–-]\s*\d+(?:\.\d+)?%)?|\d+(?:\.\d+)?%?\s*[–-]\s*\d+(?:\.\d+)?%|\d+(?:\.\d+)?%)/i,
+  )
+  if (humMatch) {
+    const prefix = humMatch[1] && !humMatch[2].startsWith('>') ? '>' : ''
+    metrics.push({
+      kind: 'moisture',
+      value: `${prefix}${humMatch[2].replace(/\s+/g, '')} ${overviewLabels.metricHumiditySuffix || 'humidity'}`,
+    })
+  }
+
+  return metrics.slice(0, 2)
 }
 
 function getDemoChecklistStorageKey(result) {
@@ -112,12 +236,30 @@ export default function DiseaseResultsView({
   result,
   previewUrl,
   modelFramework = null,
+  initialLanguage = null,
+  onReportLanguageChange,
   onTranslatedResult,
   onAnalyzeAnother,
 }) {
-  const { language, setLanguage, languages, dict, t, translateError } =
-    useLanguage()
+  const { language: siteLanguage } = useLanguage()
+  const [reportLang, setReportLang] = useState(() =>
+    normalizeLanguageCode(initialLanguage || siteLanguage),
+  )
+  const reportDict = useMemo(() => getDictionary(reportLang), [reportLang])
+  const languages = SUPPORTED_LANGUAGES
+  const t = useCallback(
+    (keyPath, ...args) => translateKey(reportLang, keyPath, ...args),
+    [reportLang],
+  )
+  const translateError = useCallback(
+    (err) => resolveLocalizedError(reportLang, err),
+    [reportLang],
+  )
+  const labels = reportDict.results
+  const language = reportLang
   const [activeTab, setActiveTab] = useState('overview')
+  const tabsBarRef = useRef(null)
+  const [isPhotoZoomOpen, setIsPhotoZoomOpen] = useState(false)
   const [treatmentFilter, setTreatmentFilter] = useState('all')
   const [audience, setAudience] = useState(() => {
     try {
@@ -175,7 +317,7 @@ export default function DiseaseResultsView({
   const [checklistErrorInfo, setChecklistErrorInfo] = useState(null)
 
   useEffect(() => {
-    if (result.is_demo_preview || !result.report_id) return
+    if (result.is_demo_preview || result.is_inconclusive || !result.report_id) return
     let active = true
     fetchChecklistProgress(result.report_id)
       .then((data) => {
@@ -209,24 +351,35 @@ export default function DiseaseResultsView({
     return () => {
       active = false
     }
-  }, [result.is_demo_preview, result.report_id])
+  }, [result.is_demo_preview, result.is_inconclusive, result.report_id])
 
   const isTranslatedView =
-    language !== 'en' && Boolean(translations[language])
+    reportLang !== 'en' && Boolean(translations[reportLang])
   const isTranslating =
-    language !== 'en' && !translations[language] && failedLang !== language
-  const activeResult = isTranslatedView ? translations[language] : result
-  const labels = dict.results
+    reportLang !== 'en' && !translations[reportLang] && failedLang !== reportLang
+  const activeResult = isTranslatedView ? translations[reportLang] : result
   const flowerKey = (result.flower || '').trim().toLowerCase()
   const flowerDisplay =
     activeResult.flower_label ||
     (flowerKey ? t(`flowers.${flowerKey}.name`) : '') ||
     result.flower
-  const isHealthy = isHealthyReport(activeResult, result)
+  const isInconclusive = isInconclusivePayload(activeResult, result)
+  const isHealthy = !isInconclusive && isHealthyReport(activeResult, result)
   const resolvedTab =
     isHealthy && (activeTab === 'symptoms' || activeTab === 'treatment')
       ? 'overview'
       : activeTab
+
+  useEffect(() => {
+    if (!isPhotoZoomOpen) return undefined
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsPhotoZoomOpen(false)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isPhotoZoomOpen])
 
   useEffect(() => {
     if (resolvedTab === 'overview' && pendingScrollRef.current) {
@@ -252,6 +405,16 @@ export default function DiseaseResultsView({
     setActiveTab('overview')
   }
 
+  const handleNextTabFromOverview = (tabId) => {
+    setActiveTab(tabId)
+    requestAnimationFrame(() => {
+      tabsBarRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      })
+    })
+  }
+
   const checklistBuckets = useMemo(
     () =>
       buildCareChecklist(activeResult, {
@@ -262,12 +425,12 @@ export default function DiseaseResultsView({
   )
 
   useEffect(() => {
-    if (language === 'en' || translations[language] || failedLang === language) {
+    if (reportLang === 'en' || translations[reportLang] || failedLang === reportLang) {
       return
     }
 
     let active = true
-    const targetCode = language
+    const targetCode = reportLang
     const reportId =
       result.report_id ||
       `demo-${(result.flower || '').toLowerCase()}-${(result.disease || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
@@ -301,20 +464,24 @@ export default function DiseaseResultsView({
     return () => {
       active = false
     }
-  }, [language, translations, failedLang, result, onTranslatedResult])
+  }, [reportLang, translations, failedLang, result, onTranslatedResult])
 
   const handleSelectLanguage = (targetCode) => {
     setTranslationErrorInfo(null)
     setFailedLang(null)
-    if (targetCode !== language) {
-      setLanguage(targetCode)
+    if (targetCode !== reportLang) {
+      setReportLang(targetCode)
+      onReportLanguageChange?.(targetCode)
     }
   }
 
-  const handleToggleChecklistItem = async (itemKey, nextChecked) => {
+  const persistChecklistMap = async (changesMap) => {
     setChecklistErrorInfo(null)
-    const prevChecked = Boolean(checkedMap[itemKey])
-    const updatedMap = { ...checkedMap, [itemKey]: nextChecked }
+    const entries = Object.entries(changesMap || {})
+    if (entries.length === 0) return
+
+    const previousSnapshot = { ...checkedMap }
+    const updatedMap = { ...checkedMap, ...changesMap }
     setCheckedMap(updatedMap)
 
     if (result.is_demo_preview || !result.report_id) {
@@ -330,15 +497,25 @@ export default function DiseaseResultsView({
     }
 
     try {
-      await saveChecklistItem(result.report_id, itemKey, nextChecked)
+      for (const [key, val] of entries) {
+        await saveChecklistItem(result.report_id, key, Boolean(val))
+      }
     } catch (err) {
-      setCheckedMap((curr) => ({ ...curr, [itemKey]: prevChecked }))
+      setCheckedMap(previousSnapshot)
       setChecklistErrorInfo({
         code: err.code || 'CHECKLIST_SAVE_ERROR',
         payload: err.payload || null,
         message: err.message,
       })
     }
+  }
+
+  const handleToggleChecklistItem = async (itemKey, nextChecked) => {
+    await persistChecklistMap({ [itemKey]: nextChecked })
+  }
+
+  const handleBulkChecklistChange = async (changesMap) => {
+    await persistChecklistMap(changesMap)
   }
 
   const handlePrintReport = () => {
@@ -501,6 +678,37 @@ export default function DiseaseResultsView({
   const prevention = activeResult.prevention_details || {}
   const additional = activeResult.additional_info || {}
   const aiObs = activeResult.ai_observations || null
+  const certaintyLabels = labels.certainty || {}
+  const rawVisualCertainty = (
+    result.ai_observations?.visual_certainty ||
+    aiObs?.visual_certainty ||
+    ''
+  )
+    .trim()
+    .toLowerCase()
+  const showAmbiguousBanner =
+    !isInconclusive &&
+    !result.is_demo_preview &&
+    (rawVisualCertainty === 'ambiguous' || rawVisualCertainty === 'inconclusive')
+  const observedClues = (
+    aiObs?.observed_visual_clues?.length > 0
+      ? aiObs.observed_visual_clues
+      : aiObs?.observed_symptoms || []
+  )
+    .map((clue) => formatObservedClue(clue))
+    .filter((clue) => clue && !isSlugLikeText(clue))
+  const possibleLookalikes = (aiObs?.possible_lookalikes || []).filter(Boolean)
+  const quickChecks = (aiObs?.quick_checks || []).filter(Boolean)
+  const candidateDiffText = getSafeObservedText(aiObs, observedClues)
+  const retakeTipText =
+    aiObs?.retake_tip && !isSlugLikeText(aiObs.retake_tip) ? aiObs.retake_tip : ''
+  const rawSeverityExpl = (activeResult.severity_explanation || '').trim()
+  const safeSeverityExplanation =
+    rawSeverityExpl && !isSlugLikeText(rawSeverityExpl)
+      ? rawSeverityExpl
+      : isHealthy
+        ? labels.healthySourceNote
+        : labels.severitySourceKb
   const references =
     activeResult.references?.length > 0
       ? activeResult.references
@@ -509,6 +717,50 @@ export default function DiseaseResultsView({
     !isHealthy &&
     !isPlaceholderScientificName(result.scientific_name) &&
     (language === 'en' || isTranslatedView)
+
+  const snapshotScientificName =
+    !isHealthy &&
+    !isPlaceholderScientificName(result.scientific_name) &&
+    !isPlaceholderScientificName(activeResult.scientific_name) &&
+    (language === 'en' || isTranslatedView)
+      ? activeResult.scientific_name
+      : ''
+  const pathogenPillText = [activeResult.category, snapshotScientificName]
+    .filter(Boolean)
+    .join(' · ')
+
+  const spreadTags = useMemo(
+    () =>
+      isHealthy
+        ? []
+        : extractSpreadTags(
+            result.overview_details?.spread_mechanism || overview.spread_mechanism,
+            labels.overview.spreadTags,
+          ),
+    [
+      isHealthy,
+      result.overview_details?.spread_mechanism,
+      overview.spread_mechanism,
+      labels.overview.spreadTags,
+    ],
+  )
+
+  const envMetrics = useMemo(
+    () =>
+      isHealthy
+        ? []
+        : extractEnvMetrics(
+            result.additional_info?.favourable_conditions ||
+              additional.favourable_conditions,
+            labels.overview,
+          ),
+    [
+      isHealthy,
+      result.additional_info?.favourable_conditions,
+      additional.favourable_conditions,
+      labels.overview,
+    ],
+  )
 
   const translationError =
     language !== 'en' && !isTranslatedView && failedLang === language && translationErrorInfo
@@ -637,6 +889,181 @@ export default function DiseaseResultsView({
           </div>
         )}
 
+        {isInconclusive ? (
+          <article className="inconclusive-view" aria-live="polite">
+            <div className="inconclusive-view__top">
+              <div className="summary-card__media">
+                {previewUrl ? (
+                  <button
+                    type="button"
+                    className="summary-card__zoom-btn"
+                    aria-label={labels.symptoms.zoomPhotoAria}
+                    onClick={() => setIsPhotoZoomOpen(true)}
+                  >
+                    <img
+                      src={previewUrl}
+                      alt={t('uploadPanel.previewAlt', flowerDisplay)}
+                      className="summary-card__img"
+                    />
+                    <span
+                      className="observed-strip__zoom-badge"
+                      aria-hidden="true"
+                    >
+                      <ExpandIcon size={11} />
+                    </span>
+                  </button>
+                ) : (
+                  <div className="summary-card__placeholder">
+                    {labels.placeholderImg}
+                  </div>
+                )}
+              </div>
+
+              <div className="inconclusive-view__intro">
+                <div className="summary-card__badges">
+                  <span className="summary-badge summary-badge--crop">
+                    {flowerDisplay}
+                    {result.flower_identified_by_model
+                      ? labels.modelVerifiedSuffix
+                      : labels.selectedCropSuffix}
+                  </span>
+                  <span className="summary-badge summary-badge--inconclusive">
+                    {certaintyLabels.inconclusiveBadge}
+                  </span>
+                </div>
+
+                <h2 className="inconclusive-view__title">
+                  {certaintyLabels.inconclusiveTitle}
+                </h2>
+                <p className="inconclusive-view__subtitle">
+                  {certaintyLabels.inconclusiveSubtitle}
+                </p>
+              </div>
+
+              <div className="inconclusive-view__cta">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={onAnalyzeAnother}
+                >
+                  <ReplaceIcon size={16} />
+                  <span>{certaintyLabels.uploadClearerBtn}</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="inconclusive-view__grid">
+              <div className="inconclusive-card">
+                <div className="inconclusive-card__head">
+                  <ScanEyeIcon size={18} />
+                  <h3>{certaintyLabels.inconclusiveCluesHeading}</h3>
+                </div>
+                {observedClues.length > 0 ? (
+                  <ul className="inconclusive-clues">
+                    {observedClues.map((clue) => (
+                      <li key={clue}>{clue}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="inconclusive-card__muted">
+                    {certaintyLabels.inconclusiveNoClues}
+                  </p>
+                )}
+
+                {candidateDiffText && (
+                  <div className="inconclusive-card__diff">
+                    <strong>{certaintyLabels.inconclusiveReasoningHeading}</strong>
+                    <p>{candidateDiffText}</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="inconclusive-card">
+                {possibleLookalikes.length > 0 && (
+                  <div className="inconclusive-card__block">
+                    <div className="inconclusive-card__head">
+                      <SearchIcon size={18} />
+                      <h3>{certaintyLabels.inconclusiveLookalikesHeading}</h3>
+                    </div>
+                    <div className="inconclusive-chips">
+                      {possibleLookalikes.map((item) => (
+                        <span key={item} className="inconclusive-chip">
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {quickChecks.length > 0 && (
+                  <div className="inconclusive-card__block">
+                    <div className="inconclusive-card__head">
+                      <CheckDotIcon size={18} />
+                      <h3>{certaintyLabels.inconclusiveChecksHeading}</h3>
+                    </div>
+                    <ul className="inconclusive-checks">
+                      {quickChecks.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {retakeTipText && (
+                  <div className="inconclusive-retake">
+                    <strong>{certaintyLabels.inconclusiveRetakeHeading}</strong>
+                    <p>{retakeTipText}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="inconclusive-view__footer">
+              <div className="inconclusive-view__help">
+                <ShieldAlertIcon size={18} />
+                <div>
+                  <strong>{certaintyLabels.inconclusiveHelpHeading}</strong>
+                  <p>{certaintyLabels.inconclusiveHelpBody}</p>
+                </div>
+              </div>
+              <a href="tel:18001801551" className="urgent-help-bar__call">
+                <PhoneIcon size={15} />
+                <span>{labels.urgentHelpKcc}</span>
+              </a>
+            </div>
+
+            {resolvedPortals.length > 0 && (
+              <div className="overview-portals-subsection">
+                <div className="overview-portals-subsection__head">
+                  <h4>{labels.treatment.portalsHeading}</h4>
+                  <p>{labels.treatment.overviewPortalsSub}</p>
+                </div>
+                <div className="portals-grid">
+                  {resolvedPortals.map((portal) => (
+                    <a
+                      key={portal.id || portal.url}
+                      href={portal.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="portal-card"
+                    >
+                      <div className="portal-card__head">
+                        <strong>{portal.title}</strong>
+                        <ExternalLinkIcon size={15} />
+                      </div>
+                      {portal.description && (
+                        <span className="portal-card__desc">
+                          {portal.description}
+                        </span>
+                      )}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </article>
+        ) : (
+          <>
         {!result.is_demo_preview && isHealthy && (
           <div className="preliminary-banner preliminary-banner--healthy" role="note">
             <CheckDotIcon size={20} />
@@ -653,10 +1080,10 @@ export default function DiseaseResultsView({
             <div>
               <strong>{labels.preliminaryTitle}</strong>
               <p>{activeResult.preliminary_disclaimer}</p>
-              {aiObs?.visual_reasoning && (
+              {candidateDiffText && (
                 <p className="preliminary-banner__reasoning">
                   <strong>{labels.observedInPhoto}</strong>{' '}
-                  {aiObs.visual_reasoning}
+                  {candidateDiffText}
                 </p>
               )}
             </div>
@@ -668,11 +1095,24 @@ export default function DiseaseResultsView({
           <div className="summary-card__top">
             <div className="summary-card__media">
               {previewUrl ? (
-                <img
-                  src={previewUrl}
-                  alt={t('uploadPanel.previewAlt', flowerDisplay)}
-                  className="summary-card__img"
-                />
+                <button
+                  type="button"
+                  className="summary-card__zoom-btn"
+                  aria-label={labels.symptoms.zoomPhotoAria}
+                  onClick={() => setIsPhotoZoomOpen(true)}
+                >
+                  <img
+                    src={previewUrl}
+                    alt={t('uploadPanel.previewAlt', flowerDisplay)}
+                    className="summary-card__img"
+                  />
+                  <span
+                    className="observed-strip__zoom-badge"
+                    aria-hidden="true"
+                  >
+                    <ExpandIcon size={11} />
+                  </span>
+                </button>
               ) : (
                 <div className="summary-card__placeholder">
                   {labels.placeholderImg}
@@ -746,23 +1186,71 @@ export default function DiseaseResultsView({
                 </span>
               </div>
 
+              {!isHealthy && labels.severityScale && (() => {
+                const activeSegments =
+                  severityTone === 'high' ? 3 : severityTone === 'moderate' ? 2 : 1
+                const scaleSteps = [
+                  { id: 'low', idx: 1, label: labels.severityScale.low },
+                  { id: 'moderate', idx: 2, label: labels.severityScale.moderate },
+                  { id: 'high', idx: 3, label: labels.severityScale.high },
+                ]
+                return (
+                  <div
+                    className="severity-meter"
+                    aria-label={labels.severityScale.aria}
+                  >
+                    <div className="severity-meter__bars" aria-hidden="true">
+                      {scaleSteps.map((step) => (
+                        <span
+                          key={step.id}
+                          className={`severity-meter__seg ${
+                            step.idx <= activeSegments
+                              ? `severity-meter__seg--${severityTone}`
+                              : ''
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="severity-meter__labels">
+                      {scaleSteps.map((step) => (
+                        <span
+                          key={step.id}
+                          className={
+                            step.idx === activeSegments
+                              ? `is-active is-active--${severityTone}`
+                              : ''
+                          }
+                        >
+                          {step.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
+
               <p className="severity-card__explanation">
-                {activeResult.severity_explanation}
+                {safeSeverityExplanation}
               </p>
 
               {showSeverityClarifyNote && (
                 <p className="severity-card__clarify">{labels.severityClarifyNote}</p>
               )}
 
-              <p className="severity-card__source">
-                {isHealthy
-                  ? labels.healthySourceNote
-                  : result.severity_source === 'gemini_vision_preliminary'
-                    ? labels.severitySourceGemini
-                    : result.severity_source === 'model'
-                      ? labels.severitySourceModel
-                      : labels.severitySourceKb}
-              </p>
+              {(isHealthy ||
+                result.is_demo_preview ||
+                !activeResult.preliminary_disclaimer ||
+                result.severity_source !== 'gemini_vision_preliminary') && (
+                <p className="severity-card__source">
+                  {isHealthy
+                    ? labels.healthySourceNote
+                    : result.severity_source === 'gemini_vision_preliminary'
+                      ? labels.severitySourceGemini
+                      : result.severity_source === 'model'
+                        ? labels.severitySourceModel
+                        : labels.severitySourceKb}
+                </p>
+              )}
             </aside>
           </div>
 
@@ -776,8 +1264,8 @@ export default function DiseaseResultsView({
               <ul className="summary-card__actions-grid">
                 {summaryActionBullets.map((step) => (
                   <li key={step} className="summary-card__action-item">
-                    <CheckDotIcon size={14} />
-                    <span>{shortenBullet(step)}</span>
+                    <ArrowRightIcon size={13} />
+                    <span>{step}</span>
                   </li>
                 ))}
               </ul>
@@ -785,8 +1273,47 @@ export default function DiseaseResultsView({
           )}
         </article>
 
+        {showAmbiguousBanner && (
+          <div
+            className="certainty-banner certainty-banner--ambiguous"
+            role="note"
+          >
+            <AlertTriangleIcon size={19} />
+            <div className="certainty-banner__content">
+              <strong>{certaintyLabels.ambiguousBannerTitle}</strong>
+              <p className="certainty-banner__summary">
+                {activeResult.preliminary_disclaimer && candidateDiffText
+                  ? certaintyLabels.ambiguousBannerFallback
+                  : candidateDiffText || certaintyLabels.ambiguousBannerFallback}
+              </p>
+              {possibleLookalikes.length > 0 && (
+                <p className="certainty-banner__meta">
+                  <strong>{certaintyLabels.ambiguousLookalikesPrefix}</strong>{' '}
+                  {possibleLookalikes.join(', ')}
+                </p>
+              )}
+              {quickChecks.length > 0 && (
+                <div className="certainty-banner__checks">
+                  <span>{certaintyLabels.ambiguousQuickChecksTitle}:</span>
+                  <ul>
+                    {quickChecks.slice(0, 3).map((chk) => (
+                      <li key={chk}>{chk}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {retakeTipText && (
+                <p className="certainty-banner__tip">
+                  <strong>{certaintyLabels.ambiguousRetakeTipPrefix}</strong>{' '}
+                  {retakeTipText}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Action Bar */}
-        <div className="results-actions-bar">
+        <div ref={tabsBarRef} className="results-actions-bar">
           <div className="results-tabs" role="tablist" aria-label={labels.tabsAria}>
             {tabs.map((tab) => {
               const isSelected = resolvedTab === tab.id
@@ -823,110 +1350,242 @@ export default function DiseaseResultsView({
         {/* Tab Content */}
         <div className="results-panel" role="tabpanel">
           {resolvedTab === 'overview' && (
-            <div className="panel-stack">
+            <div className="panel-stack overview-panel">
               {isHealthy ? (
-                <div className="healthy-good-section">
+                <section
+                  className="overview-section"
+                  aria-label={labels.whatLooksGoodHeading}
+                >
                   <h3 className="panel-subheading">
                     {labels.whatLooksGoodHeading}
                   </h3>
-                  <div className="info-grid-2 healthy-good-grid">
+                  <div className="snapshot-grid healthy-good-grid">
                     {aiObs?.visual_reasoning && (
-                      <div className="info-block info-block--tinted">
-                        <h4>{labels.visualObservationLabel}</h4>
-                        <p>{aiObs.visual_reasoning}</p>
-                      </div>
+                      <article className="snapshot-card snapshot-card--tinted">
+                        <div className="snapshot-card__head">
+                          <span className="snapshot-card__icon">
+                            <InfoCircleIcon size={16} />
+                          </span>
+                          <h4>{labels.visualObservationLabel}</h4>
+                        </div>
+                        <p className="snapshot-card__text">
+                          {aiObs.visual_reasoning}
+                        </p>
+                      </article>
                     )}
-                    <div className="info-block info-block--tinted">
-                      <h4>{labels.healthySummaryLabel}</h4>
-                      <p>{overview.what_is_it || activeResult.description}</p>
-                    </div>
+                    <article className="snapshot-card snapshot-card--tinted">
+                      <div className="snapshot-card__head">
+                        <span className="snapshot-card__icon">
+                          <LeafIcon size={16} />
+                        </span>
+                        <h4>{labels.healthySummaryLabel}</h4>
+                      </div>
+                      <p className="snapshot-card__text">
+                        {overview.what_is_it || activeResult.description}
+                      </p>
+                    </article>
                   </div>
-                </div>
+                </section>
               ) : (
-                <div className="info-grid-2">
-                  <div className="info-block">
-                    <h3>{labels.overview.whatIsCondition}</h3>
-                    <p>{overview.what_is_it || activeResult.description}</p>
+                <section
+                  className="overview-section"
+                  aria-label={labels.overview.snapshotHeading}
+                >
+                  <h3 className="panel-subheading">
+                    {labels.overview.snapshotHeading}
+                  </h3>
+                  <div className="snapshot-grid">
+                    <article className="snapshot-card">
+                      <div className="snapshot-card__head">
+                        <span className="snapshot-card__icon">
+                          <InfoCircleIcon size={16} />
+                        </span>
+                        <h3>{labels.overview.whatIsCondition}</h3>
+                      </div>
+                      {pathogenPillText && (
+                        <span className="snapshot-pathogen-pill">
+                          {pathogenPillText}
+                        </span>
+                      )}
+                      <p className="snapshot-card__text">
+                        {overview.what_is_it || activeResult.description}
+                      </p>
+                    </article>
+
+                    {(overview.causal_agent || activeResult.scientific_name) && (
+                      <article className="snapshot-card">
+                        <div className="snapshot-card__head">
+                          <span className="snapshot-card__icon">
+                            <MicrobeIcon size={16} />
+                          </span>
+                          <h3>{labels.overview.causalAgent}</h3>
+                        </div>
+                        <p className="snapshot-card__text">
+                          {overview.causal_agent || activeResult.scientific_name}
+                        </p>
+                      </article>
+                    )}
+
+                    {(overview.affected_parts || []).length > 0 && (
+                      <article className="snapshot-card">
+                        <div className="snapshot-card__head">
+                          <span className="snapshot-card__icon">
+                            <TargetIcon size={16} />
+                          </span>
+                          <h3>{labels.overview.affectedParts}</h3>
+                        </div>
+                        <div className="snapshot-chips">
+                          {(overview.affected_parts || []).map((part) => (
+                            <span key={part} className="snapshot-chip">
+                              {part}
+                            </span>
+                          ))}
+                        </div>
+                      </article>
+                    )}
+
+                    {overview.spread_mechanism && (
+                      <article className="snapshot-card">
+                        <div className="snapshot-card__head">
+                          <span className="snapshot-card__icon">
+                            <WindIcon size={16} />
+                          </span>
+                          <h3>{labels.overview.howItSpreads}</h3>
+                        </div>
+                        <p className="snapshot-card__text">
+                          {overview.spread_mechanism}
+                        </p>
+                        {spreadTags.length > 0 && (
+                          <div className="snapshot-chips snapshot-chips--spread">
+                            {spreadTags.map((tag) => (
+                              <span
+                                key={tag}
+                                className="snapshot-chip snapshot-chip--spread"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </article>
+                    )}
                   </div>
-                  <div className="info-block">
-                    <h3>{labels.overview.causalAgent}</h3>
-                    <p>
-                      {overview.causal_agent ||
-                        activeResult.scientific_name ||
-                        labels.overview.notAvailable}
-                    </p>
-                  </div>
-                  <div className="info-block">
-                    <h3>{labels.overview.affectedParts}</h3>
-                    <ul className="clean-list">
-                      {(overview.affected_parts || []).map((part) => (
-                        <li key={part}>
-                          <CheckDotIcon size={15} />
-                          <span>{part}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="info-block">
-                    <h3>{labels.overview.howItSpreads}</h3>
-                    <p>
-                      {overview.spread_mechanism || labels.overview.notAvailable}
-                    </p>
-                  </div>
+                </section>
+              )}
+
+              {(additional.favourable_conditions ||
+                additional.risk_factors?.length > 0 ||
+                additional.mistakes_to_avoid?.length > 0) && (
+                <>
+                  <div className="divider-line" />
+
+                  <section
+                    className="additional-section"
+                    aria-label={labels.overview.envContextHeading}
+                  >
+                <h3 className="panel-subheading">
+                  {labels.overview.envContextHeading}
+                </h3>
+
+                <div className="env-watch-grid">
+                  {additional.favourable_conditions && (
+                    <article className="env-card">
+                      <div className="snapshot-card__head">
+                        <span className="snapshot-card__icon">
+                          <SunIcon size={16} />
+                        </span>
+                        <h4>{labels.overview.favourableConditions}</h4>
+                      </div>
+                      {envMetrics.length > 0 && (
+                        <div className="env-metrics-row">
+                          {envMetrics.map((metric) => (
+                            <span
+                              key={`${metric.kind}-${metric.value}`}
+                              className={`env-metric-chip env-metric-chip--${metric.kind}`}
+                            >
+                              {metric.kind === 'temp' ? (
+                                <ThermometerIcon size={14} />
+                              ) : (
+                                <DropletIcon size={14} />
+                              )}
+                              <span>
+                                {metric.label
+                                  ? `${metric.label}: ${metric.value}`
+                                  : metric.value}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <p className="snapshot-card__text">
+                        {additional.favourable_conditions}
+                      </p>
+                    </article>
+                  )}
+
+                  {additional.risk_factors?.length > 0 && (
+                    <article className="env-card">
+                      <div className="snapshot-card__head snapshot-card__head--amber">
+                        <span className="snapshot-card__icon snapshot-card__icon--amber">
+                          <AlertTriangleIcon size={16} />
+                        </span>
+                        <h4>{labels.overview.riskFactors}</h4>
+                      </div>
+                      <ul className="risk-watch-list">
+                        {additional.risk_factors.map((item) => (
+                          <li key={item}>
+                            <span
+                              className="risk-watch-list__dot"
+                              aria-hidden="true"
+                            />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </article>
+                  )}
                 </div>
+
+                {additional.mistakes_to_avoid?.length > 0 && (
+                  <article className="mistakes-panel">
+                    <div className="snapshot-card__head snapshot-card__head--coral">
+                      <span className="snapshot-card__icon snapshot-card__icon--coral">
+                        <CloseIcon size={14} />
+                      </span>
+                      <h4>{labels.overview.commonMistakes}</h4>
+                    </div>
+                    <div
+                      className={`mistakes-grid mistakes-grid--${Math.min(
+                        additional.mistakes_to_avoid.length,
+                        3,
+                      )}`}
+                    >
+                      {additional.mistakes_to_avoid.map((item) => (
+                        <div key={item} className="mistake-mini-card">
+                          <span
+                            className="mistake-mini-card__badge"
+                            aria-hidden="true"
+                          >
+                            <CloseIcon size={11} />
+                          </span>
+                          <span>{item}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </article>
+                )}
+                  </section>
+                </>
               )}
 
               <div className="divider-line" />
 
-              <div className="additional-section">
-                <h3 className="panel-subheading">
-                  {labels.overview.envContextHeading}
-                </h3>
-                <div className="info-grid-2">
-                  {additional.favourable_conditions && (
-                    <div className="info-block info-block--tinted">
-                      <h4>{labels.overview.favourableConditions}</h4>
-                      <p>{additional.favourable_conditions}</p>
-                    </div>
-                  )}
-
-                  {additional.risk_factors?.length > 0 && (
-                    <div className="info-block info-block--tinted">
-                      <h4>{labels.overview.riskFactors}</h4>
-                      <ul className="clean-list">
-                        {additional.risk_factors.map((item) => (
-                          <li key={item}>
-                            <CheckDotIcon size={15} />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {additional.mistakes_to_avoid?.length > 0 && (
-                    <div className="info-block info-block--tinted">
-                      <h4>{labels.overview.commonMistakes}</h4>
-                      <ul className="clean-list">
-                        {additional.mistakes_to_avoid.map((item) => (
-                          <li key={item}>
-                            <CheckDotIcon size={15} />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="divider-line" />
-
-              {/* Full Escalation, KCC Helpline & Verified References inside Overview */}
+              {/* Balanced Escalation, Merged KVK/KCC Banner & Verified References */}
               <section
                 ref={escalationRef}
-                className={`escalation-card escalation-card--overview ${isHealthy ? 'escalation-card--healthy' : ''
-                  }`}
+                className={`escalation-card escalation-card--overview ${
+                  isHealthy ? 'escalation-card--healthy' : ''
+                }`}
                 aria-label={
                   isHealthy ? labels.watchOutHeading : labels.escalationHeading
                 }
@@ -941,10 +1600,13 @@ export default function DiseaseResultsView({
                           : labels.escalationSubheading}
                       </h3>
                     </div>
-                    <ul className="clean-list">
+                    <ul className="escalation-flag-list">
                       {labels.redFlags.map((flag) => (
                         <li key={flag}>
-                          <CheckDotIcon size={15} />
+                          <span
+                            className="escalation-flag-list__dot"
+                            aria-hidden="true"
+                          />
                           <span>{flag}</span>
                         </li>
                       ))}
@@ -955,22 +1617,6 @@ export default function DiseaseResultsView({
                         {additional.when_to_consult_expert}
                       </p>
                     )}
-                    <p className="escalation-card__kvk">{labels.kvkAdvice}</p>
-
-                    <a href="tel:18001801551" className="escalation-card__kcc">
-                      <span className="escalation-card__kcc-icon">
-                        <PhoneIcon size={19} />
-                      </span>
-                      <span className="escalation-card__kcc-body">
-                        <strong>{labels.kccTitle}</strong>
-                        <span className="escalation-card__kcc-number">
-                          {labels.kccNumber}
-                        </span>
-                        <span className="escalation-card__kcc-hours">
-                          {labels.kccHours}
-                        </span>
-                      </span>
-                    </a>
                   </div>
 
                   <div className="escalation-card__refs">
@@ -985,7 +1631,7 @@ export default function DiseaseResultsView({
                               rel="noopener noreferrer"
                               className="reference-link"
                             >
-                              <div>
+                              <div className="reference-link__text">
                                 <strong>{ref.title}</strong>
                                 <span>{ref.source}</span>
                               </div>
@@ -1000,6 +1646,26 @@ export default function DiseaseResultsView({
                       </p>
                     )}
                   </div>
+                </div>
+
+                <div className="escalation-banner-row">
+                  <p className="escalation-banner-row__kvk">
+                    {labels.kvkAdvice}
+                  </p>
+                  <a href="tel:18001801551" className="escalation-banner-row__kcc">
+                    <span className="escalation-card__kcc-icon">
+                      <PhoneIcon size={19} />
+                    </span>
+                    <span className="escalation-card__kcc-body">
+                      <strong>{labels.kccTitle}</strong>
+                      <span className="escalation-card__kcc-number">
+                        {labels.kccNumber}
+                      </span>
+                      <span className="escalation-card__kcc-hours">
+                        {labels.kccHours}
+                      </span>
+                    </span>
+                  </a>
                 </div>
 
                 {resolvedPortals.length > 0 && (
@@ -1035,61 +1701,234 @@ export default function DiseaseResultsView({
                   </div>
                 )}
               </section>
-            </div>
-          )}
 
-          {!isHealthy && resolvedTab === 'symptoms' && (
-            <div className="panel-stack">
-              {aiObs?.observed_symptoms?.length > 0 && (
-                <div className="info-block info-block--card">
-                  <h3>{labels.symptoms.aiObservedHeading}</h3>
-                  <ul className="clean-list">
-                    {aiObs.observed_symptoms.map((item) => (
-                      <li key={item}>
-                        <CheckDotIcon size={15} />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="info-grid-2">
-                <div className="info-block">
-                  <h3>{labels.symptoms.verifiedSymptomsHeading}</h3>
-                  <p className="info-block__lead">
-                    {labels.symptoms.symptomsLead(
-                      flowerDisplay,
-                      activeResult.disease,
+              <nav
+                className="overview-next-bar"
+                aria-label={labels.overview.nextStepAria}
+              >
+                {isHealthy ? (
+                  <>
+                    <span className="overview-next-bar__lead">
+                      {labels.overview.nextStepLead}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => handleNextTabFromOverview('prevention')}
+                    >
+                      <span>{labels.overview.viewCarePreventionBtn}</span>
+                      <ArrowRightIcon size={16} />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleNextTabFromOverview('symptoms')}
+                    >
+                      <span>{labels.overview.checkSymptomsBtn}</span>
+                      <ArrowRightIcon size={16} />
+                    </button>
+                    {(treatmentsCatalog ||
+                      treatment.immediate_actions?.length > 0 ||
+                      treatment.biological_options?.length > 0 ||
+                      treatment.chemical_options?.length > 0) && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => handleNextTabFromOverview('treatment')}
+                      >
+                        <span>{labels.overview.goToTreatmentBtn}</span>
+                        <ArrowRightIcon size={16} />
+                      </button>
                     )}
-                  </p>
-                  <ul className="clean-list clean-list--spacious">
-                    {(activeResult.symptoms || []).map((symptom) => (
-                      <li key={symptom}>
-                        <CheckDotIcon size={16} />
-                        <span>{symptom}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="info-block">
-                  <h3>{labels.symptoms.causesHeading}</h3>
-                  <p className="info-block__lead">
-                    {labels.symptoms.causesLead}
-                  </p>
-                  <ul className="clean-list clean-list--spacious">
-                    {(activeResult.causes || []).map((cause) => (
-                      <li key={cause}>
-                        <CheckDotIcon size={16} />
-                        <span>{cause}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
+                  </>
+                )}
+              </nav>
             </div>
           )}
+
+          {!isHealthy && resolvedTab === 'symptoms' && (() => {
+            const observedSigns = (aiObs?.observed_symptoms || [])
+              .map(formatObservedClue)
+              .filter(Boolean)
+            const symptomsList = activeResult.symptoms || []
+            const causesList = activeResult.causes || []
+            const englishCausesList = result.causes || []
+
+            return (
+              <div className="panel-stack symptoms-panel">
+                <section
+                  className="observed-strip"
+                  aria-label={labels.symptoms.aiObservedHeading}
+                >
+                  <div className="observed-strip__media">
+                    {previewUrl ? (
+                      <button
+                        type="button"
+                        className="observed-strip__zoom-btn"
+                        aria-label={labels.symptoms.zoomPhotoAria}
+                        onClick={() => setIsPhotoZoomOpen(true)}
+                      >
+                        <img
+                          src={previewUrl}
+                          alt={t('uploadPanel.previewAlt', flowerDisplay)}
+                          className="observed-strip__thumb"
+                        />
+                        <span
+                          className="observed-strip__zoom-badge"
+                          aria-hidden="true"
+                        >
+                          <ExpandIcon size={12} />
+                        </span>
+                      </button>
+                    ) : (
+                      <div
+                        className="observed-strip__badge"
+                        aria-hidden="true"
+                      >
+                        <ScanEyeIcon size={26} />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="observed-strip__body">
+                    <div className="observed-strip__head">
+                      <h3>{labels.symptoms.aiObservedHeading}</h3>
+                      {observedSigns.length > 0 && (
+                        <span className="observed-strip__count">
+                          {labels.symptoms.cluesCountBadge(observedSigns.length)}
+                        </span>
+                      )}
+                    </div>
+
+                    {observedSigns.length > 0 ? (
+                      <>
+                        <div className="observed-chips">
+                          {observedSigns.map((item) => (
+                            <span key={item} className="observed-chip">
+                              <span
+                                className="observed-chip__icon"
+                                aria-hidden="true"
+                              >
+                                <ScanEyeIcon size={13} />
+                              </span>
+                              <span>{item}</span>
+                            </span>
+                          ))}
+                        </div>
+                        <p className="observed-strip__micro">
+                          {labels.symptoms.aiObservedMicro}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="observed-strip__empty">
+                        {labels.symptoms.aiObservedEmpty}
+                      </p>
+                    )}
+                  </div>
+                </section>
+
+                <div className="symptoms-causes-grid">
+                  <article className="symptoms-card symptoms-card--verified">
+                    <div className="symptoms-card__head">
+                      <div className="symptoms-card__title-group">
+                        <span className="symptoms-card__icon symptoms-card__icon--sage">
+                          <SearchIcon size={16} />
+                        </span>
+                        <div>
+                          <h3>{labels.symptoms.verifiedSymptomsHeading}</h3>
+                          <p className="symptoms-card__sub">
+                            {labels.symptoms.referenceSubtitle}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <ul className="symptom-ref-list">
+                      {symptomsList.map((symptom, idx) => (
+                        <li key={symptom} className="symptom-ref-row">
+                          <span
+                            className="symptom-ref-row__num"
+                            aria-hidden="true"
+                          >
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="symptom-ref-row__text">
+                            {symptom}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </article>
+
+                  <article className="symptoms-card symptoms-card--causes">
+                    <div className="symptoms-card__head">
+                      <div className="symptoms-card__title-group">
+                        <span className="symptoms-card__icon symptoms-card__icon--amber">
+                          <DropletIcon size={16} />
+                        </span>
+                        <div>
+                          <h3>{labels.symptoms.causesHeading}</h3>
+                          <p className="symptoms-card__sub">
+                            {labels.symptoms.causesSubtitle}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <ul className="causes-trigger-list">
+                      {causesList.map((cause, idx) => {
+                        const iconKind = getCauseIconKind(
+                          englishCausesList[idx] || cause,
+                        )
+                        return (
+                          <li key={cause} className="cause-trigger-row">
+                            <span
+                              className={`cause-trigger-row__icon cause-trigger-row__icon--${iconKind}`}
+                              aria-hidden="true"
+                            >
+                              <CauseKindIcon
+                                kind={iconKind}
+                                size={15}
+                                dotClassName="cause-trigger-row__dot"
+                              />
+                            </span>
+                            <span className="cause-trigger-row__text">
+                              <HighlightedCauseText text={cause} />
+                            </span>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </article>
+                </div>
+
+                <nav
+                  className="overview-next-bar symptoms-next-bar"
+                  aria-label={labels.symptoms.symptomsNextAria}
+                >
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => handleNextTabFromOverview('overview')}
+                  >
+                    <ArrowLeftIcon size={16} />
+                    <span>{labels.symptoms.backToOverviewBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleNextTabFromOverview('treatment')}
+                  >
+                    <span>{labels.overview.goToTreatmentBtn}</span>
+                    <ArrowRightIcon size={16} />
+                  </button>
+                </nav>
+              </div>
+            )
+          })()}
 
           {!isHealthy && resolvedTab === 'treatment' && (() => {
             const effectiveLastFrac =
@@ -1155,49 +1994,164 @@ export default function DiseaseResultsView({
               />
             )
           })()}
-          {resolvedTab === 'prevention' && (
-            <div className="panel-stack">
-              <div className="prevention-grid prevention-grid--balanced">
-                {[
-                  {
-                    label: labels.prevention.watering_practices,
-                    value: prevention.watering_practices,
-                  },
-                  {
-                    label: labels.prevention.soil_management,
-                    value: prevention.soil_management,
-                  },
-                  {
-                    label: labels.prevention.plant_spacing,
-                    value: prevention.plant_spacing,
-                  },
-                  {
-                    label: labels.prevention.sunlight_and_ventilation,
-                    value: prevention.sunlight_and_ventilation,
-                  },
-                  {
-                    label: labels.prevention.hygiene_and_sanitation,
-                    value: prevention.hygiene_and_sanitation,
-                  },
-                  {
-                    label: labels.prevention.regular_inspection,
-                    value: prevention.regular_inspection,
-                  },
-                  {
-                    label: labels.prevention.preventive_practices,
-                    value: prevention.preventive_practices,
-                  },
-                ]
-                  .filter((item) => Boolean(item.value))
-                  .map((item) => (
-                    <div key={item.label} className="info-block info-block--card">
-                      <h3>{item.label}</h3>
-                      <p>{item.value}</p>
+          {resolvedTab === 'prevention' && (() => {
+            const preventionItems = buildPreventionEntries(
+              prevention,
+              result.prevention_details || {},
+              labels.prevention,
+            )
+            const hasOddFeatureCard =
+              preventionItems.length > 1 && preventionItems.length % 2 === 1
+
+            return (
+              <div className="panel-stack prevention-panel">
+                <section
+                  className="prevention-header-strip"
+                  aria-label={labels.prevention.headerTitle}
+                >
+                  <div className="prevention-header-strip__info">
+                    <div className="prevention-header-strip__title-row">
+                      <h3>{labels.prevention.headerTitle}</h3>
+                      {preventionItems.length > 0 && (
+                        <span className="prevention-header-strip__count">
+                          {labels.prevention.habitsCountBadge(
+                            preventionItems.length,
+                          )}
+                        </span>
+                      )}
                     </div>
-                  ))}
+                    <p className="prevention-header-strip__sub">
+                      {isHealthy
+                        ? labels.prevention.headerSubtitleHealthy
+                        : labels.prevention.headerSubtitle}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary prevention-header-strip__cta"
+                    onClick={() => handleNextTabFromOverview('checklist')}
+                  >
+                    <span>{labels.prevention.trackChecklistBtn}</span>
+                    <ArrowRightIcon size={15} />
+                  </button>
+                </section>
+
+                <div className="prevention-hub-grid">
+                  {preventionItems.map((item, idx) => {
+                    const isFeatureCard =
+                      hasOddFeatureCard && idx === preventionItems.length - 1
+                    if (isFeatureCard) {
+                      return (
+                        <article
+                          key={item.key}
+                          className={`prevention-habit-card prevention-habit-card--${item.tone} prevention-habit-card--feature`}
+                        >
+                          <span
+                            className={`prevention-habit-card__icon prevention-habit-card__icon--feature prevention-habit-card__icon--${item.tone}`}
+                            aria-hidden="true"
+                          >
+                            <PreventionCardIcon
+                              entryKey={item.key}
+                              isHarvestTopic={item.isHarvestTopic}
+                              size={20}
+                            />
+                          </span>
+                          <div className="prevention-habit-card__feature-main">
+                            <div className="prevention-habit-card__feature-head">
+                              <h4>{item.label}</h4>
+                              {item.cadenceLabel && (
+                                <span
+                                  className={`prevention-cadence-pill prevention-cadence-pill--${item.tone}`}
+                                >
+                                  {item.cadenceLabel}
+                                </span>
+                              )}
+                            </div>
+                            <p className="prevention-habit-card__body">
+                              <HighlightedPreventionText text={item.value} />
+                            </p>
+                          </div>
+                        </article>
+                      )
+                    }
+
+                    return (
+                      <article
+                        key={item.key}
+                        className={`prevention-habit-card prevention-habit-card--${item.tone}`}
+                      >
+                        <div className="prevention-habit-card__top">
+                          <div className="prevention-habit-card__heading">
+                            <span
+                              className={`prevention-habit-card__icon prevention-habit-card__icon--${item.tone}`}
+                              aria-hidden="true"
+                            >
+                              <PreventionCardIcon
+                                entryKey={item.key}
+                                isHarvestTopic={item.isHarvestTopic}
+                                size={18}
+                              />
+                            </span>
+                            <h4>{item.label}</h4>
+                          </div>
+                          {item.cadenceLabel && (
+                            <span
+                              className={`prevention-cadence-pill prevention-cadence-pill--${item.tone}`}
+                            >
+                              {item.cadenceLabel}
+                            </span>
+                          )}
+                        </div>
+                        <p className="prevention-habit-card__body">
+                          <HighlightedPreventionText text={item.value} />
+                        </p>
+                      </article>
+                    )
+                  })}
+                </div>
+
+                <nav
+                  className="overview-next-bar prevention-next-bar"
+                  aria-label={labels.prevention.preventionNextAria}
+                >
+                  {isHealthy ? (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleNextTabFromOverview('overview')}
+                    >
+                      <ArrowLeftIcon size={16} />
+                      <span>{labels.symptoms.backToOverviewBtn}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleNextTabFromOverview('treatment')}
+                    >
+                      <ArrowLeftIcon size={16} />
+                      <span>{labels.prevention.backToTreatmentBtn}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => handleNextTabFromOverview('checklist')}
+                  >
+                    <span>{labels.prevention.openChecklistBtn}</span>
+                    {checklistTotal > 0 && (
+                      <span className="next-bar__count-pill">
+                        {checklistDone}/{checklistTotal}
+                      </span>
+                    )}
+                    <ArrowRightIcon size={16} />
+                  </button>
+                </nav>
               </div>
-            </div>
-          )}
+            )
+          })()}
 
           {resolvedTab === 'checklist' && (
             <div className="panel-stack">
@@ -1209,6 +2163,11 @@ export default function DiseaseResultsView({
                 isDemoPreview={result.is_demo_preview}
                 saveError={checklistError}
                 onToggleItem={handleToggleChecklistItem}
+                onBulkToggleItems={handleBulkChecklistChange}
+                onBackToPrevention={() => handleNextTabFromOverview('prevention')}
+                onDownloadPdf={handlePrintReport}
+                showDownloadPdf={!result.is_demo_preview}
+                isTranslating={isTranslating}
               />
             </div>
           )}
@@ -1232,7 +2191,40 @@ export default function DiseaseResultsView({
             </button>
           </div>
         )}
+          </>
+        )}
       </div>
+
+      {/* Tap-to-zoom modal for uploaded plant photo */}
+      {isPhotoZoomOpen && previewUrl && (
+        <div
+          className="photo-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={labels.symptoms.zoomModalAria}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsPhotoZoomOpen(false)
+            }
+          }}
+        >
+          <div className="photo-lightbox__frame">
+            <button
+              type="button"
+              className="photo-lightbox__close"
+              aria-label={labels.symptoms.zoomCloseAria}
+              onClick={() => setIsPhotoZoomOpen(false)}
+            >
+              <CloseIcon size={18} />
+            </button>
+            <img
+              src={previewUrl}
+              alt={t('uploadPanel.previewAlt', flowerDisplay)}
+              className="photo-lightbox__img"
+            />
+          </div>
+        </div>
+      )}
 
       {/* Print-only formatted report */}
       <PrintableReport

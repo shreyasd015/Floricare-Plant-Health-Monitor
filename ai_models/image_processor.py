@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 from dataclasses import dataclass
 from typing import Any
@@ -30,6 +31,7 @@ class ProcessedImage:
     width: int
     height: int
     size_bytes: int
+    sha256: str = ""
 
     def to_metadata(self) -> dict[str, Any]:
         return {
@@ -39,6 +41,7 @@ class ProcessedImage:
             "height": self.height,
             "color_mode": self.image.mode,
             "size_bytes": self.size_bytes,
+            "sha256_short": self.sha256[:8] if self.sha256 else "",
         }
 
 
@@ -78,6 +81,7 @@ def validate_and_load_rgb(file_storage) -> ProcessedImage:
         transposed = ImageOps.exif_transpose(opened)
         rgb_image = transposed.convert("RGB")
         width, height = rgb_image.size
+        digest = hashlib.sha256(raw_bytes).hexdigest()
         return ProcessedImage(
             image=rgb_image,
             filename=filename,
@@ -85,6 +89,7 @@ def validate_and_load_rgb(file_storage) -> ProcessedImage:
             width=width,
             height=height,
             size_bytes=len(raw_bytes),
+            sha256=digest,
         )
     except ImageValidationError:
         raise

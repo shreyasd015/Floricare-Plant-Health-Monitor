@@ -21,6 +21,7 @@ function DiseaseDetectionContent({ flower }) {
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [predictionResult, setPredictionResult] = useState(null)
   const [translatedReports, setTranslatedReports] = useState({})
+  const [activeReportLang, setActiveReportLang] = useState(null)
   const [errorInfo, setErrorInfo] = useState(null)
 
   const [modelStatus, setModelStatus] = useState(null)
@@ -97,6 +98,7 @@ function DiseaseDetectionContent({ flower }) {
     setErrorInfo(null)
     setPredictionResult(null)
     setTranslatedReports({})
+    setActiveReportLang(null)
   }
 
   const handleRemoveFile = () => {
@@ -112,6 +114,7 @@ function DiseaseDetectionContent({ flower }) {
     handleRemoveFile()
     setPredictionResult(null)
     setTranslatedReports({})
+    setActiveReportLang(null)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -126,12 +129,16 @@ function DiseaseDetectionContent({ flower }) {
 
     setIsAnalyzing(true)
     setErrorInfo(null)
+    setPredictionResult(null)
+    setTranslatedReports({})
+    setActiveReportLang(null)
 
     try {
       const response = await predictPlantDisease({
         file: selectedFile,
         flowerId: flower.id,
       })
+      setActiveReportLang(language)
       setPredictionResult(response)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
@@ -150,8 +157,12 @@ function DiseaseDetectionContent({ flower }) {
     if (!demoDiseaseName) return
     setIsLoadingDemo(true)
     setErrorInfo(null)
+    setPredictionResult(null)
+    setTranslatedReports({})
+    setActiveReportLang(null)
     try {
       const info = await fetchDiseaseInfo(demoDiseaseName, flower.id)
+      setActiveReportLang(language)
       setPredictionResult({
         ...info,
         confidence: null,
@@ -173,6 +184,7 @@ function DiseaseDetectionContent({ flower }) {
     predictionResult?.success &&
       !predictionResult?.is_demo_preview &&
       !predictionResult?.is_healthy &&
+      !predictionResult?.is_inconclusive &&
       modelStatus?.ready,
   )
 
@@ -227,30 +239,43 @@ function DiseaseDetectionContent({ flower }) {
         </header>
 
         {predictionResult ? (
-          <>
-            <DiseaseResultsView
-              key={
-                predictionResult.report_id ||
-                `${predictionResult.flower}-${predictionResult.disease}`
-              }
-              result={predictionResult}
-              previewUrl={previewUrl}
-              modelFramework={modelStatus?.framework}
-              onTranslatedResult={(langCode, data) =>
-                setTranslatedReports((prev) => ({ ...prev, [langCode]: data }))
-              }
-              onAnalyzeAnother={handleAnalyzeAnother}
-            />
-            {showDiseaseChat && (
-              <DiseaseChatWidget
-                key={`${predictionResult.flower}-${predictionResult.disease}`}
-                result={predictionResult}
-                localizedResult={
-                  language === 'en' ? null : translatedReports[language] || null
-                }
-              />
-            )}
-          </>
+          (() => {
+            const currentReportLang = activeReportLang || language
+            return (
+              <>
+                <DiseaseResultsView
+                  key={
+                    predictionResult.report_id ||
+                    `${predictionResult.flower}-${predictionResult.disease}`
+                  }
+                  result={predictionResult}
+                  previewUrl={previewUrl}
+                  modelFramework={modelStatus?.framework}
+                  initialLanguage={currentReportLang}
+                  onReportLanguageChange={setActiveReportLang}
+                  onTranslatedResult={(langCode, data) =>
+                    setTranslatedReports((prev) => ({
+                      ...prev,
+                      [langCode]: data,
+                    }))
+                  }
+                  onAnalyzeAnother={handleAnalyzeAnother}
+                />
+                {showDiseaseChat && (
+                  <DiseaseChatWidget
+                    key={`${predictionResult.flower}-${predictionResult.disease}`}
+                    result={predictionResult}
+                    reportLanguage={currentReportLang}
+                    localizedResult={
+                      currentReportLang === 'en'
+                        ? null
+                        : translatedReports[currentReportLang] || null
+                    }
+                  />
+                )}
+              </>
+            )
+          })()
         ) : (
           <>
             {backendOnline && modelStatus && !modelStatus.ready && supportedDiseases.length > 0 && (

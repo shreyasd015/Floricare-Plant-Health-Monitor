@@ -57,6 +57,8 @@ TRANSLATABLE_REPORT_KEYS = (
     "description",
     "severity_label",
     "severity_explanation",
+    "severity_description",
+    "observed_note",
     "preliminary_disclaimer",
     "overview_details",
     "symptoms",
@@ -191,9 +193,15 @@ class ReportTranslatorService:
                     for k, v in val.items()
                     if k
                     in {
+                        "observed_note",
                         "visual_reasoning",
                         "observed_symptoms",
+                        "observed_visual_clues",
                         "possible_causes",
+                        "candidate_differential",
+                        "possible_lookalikes",
+                        "quick_checks",
+                        "retake_tip",
                         "image_quality_note",
                         "detected_flower",
                         "preliminary_severity",

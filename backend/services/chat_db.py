@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "floricare.db"
-TRANSLATION_CACHE_VERSION = "v6_home_cultural"
+TRANSLATION_CACHE_VERSION = "v8_clean_observed_note"
 
 
 class ChatDatabaseError(RuntimeError):

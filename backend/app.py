@@ -39,6 +39,8 @@ from backend.services.ai_vision import (  # noqa: E402
     VisionServiceError,
     VisionTimeoutError,
     VisionUnavailableError,
+    sanitize_observation_text,
+    sanitize_visual_clues,
 )
 from backend.services.chat_ai import FloriCareChatService  # noqa: E402
 from backend.services.chat_db import ChatDatabase, ChatDatabaseError  # noqa: E402
@@ -160,6 +162,8 @@ def _build_disease_payload(
         "severity_label": disease.get("severity", severity_value),
         "severity_source": severity_source,
         "severity_explanation": disease.get("severity_explanation", ""),
+        "severity_description": disease.get("severity_explanation", ""),
+        "observed_note": (ai_observations or {}).get("observed_note", ""),
         "additional_info": disease.get("additional_info", {}),
         "references": disease.get("references", []),
         "image_metadata": image_metadata,
@@ -192,6 +196,62 @@ def _validate_upload_request(active_catalog: DiseaseCatalog):
     return flower_meta["flower_name"], processed
 
 
+def _build_inconclusive_payload(
+    *,
+    flower_name: str,
+    report_id: str,
+    image_metadata: dict[str, Any] | None,
+    ai_observations: dict[str, Any],
+    detection_source: str,
+    official_indian_portals: list[dict[str, Any]],
+) -> dict[str, Any]:
+    inconclusive_urgency = (
+        "Visual symptoms in this photograph cannot be matched confidently to a single "
+        "catalog condition — inspect leaf undersides, stems, and soil moisture in person "
+        "before applying chemical sprays."
+    )
+    return {
+        "success": True,
+        "report_id": report_id,
+        "analyzed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "flower": flower_name,
+        "flower_identified_by_model": ai_observations.get("detected_subject")
+        == flower_name.lower(),
+        "disease": "Needs Closer Look",
+        "scientific_name": None,
+        "category": "Inconclusive",
+        "is_healthy": False,
+        "is_inconclusive": True,
+        "confidence": None,
+        "detection_status": "Needs Closer Look",
+        "detection_source": detection_source,
+        "preliminary_disclaimer": PRELIMINARY_DISCLAIMER,
+        "ai_observations": ai_observations,
+        "observed_note": (ai_observations or {}).get("observed_note", ""),
+        "description": (
+            "Visual clues in this photo do not clearly match a single verified catalog "
+            "condition with certainty."
+        ),
+        "overview_details": {},
+        "symptoms": [],
+        "causes": [],
+        "treatment": [],
+        "treatment_details": {},
+        "treatments_catalog": None,
+        "official_indian_portals": official_indian_portals or [],
+        "prevention": [],
+        "prevention_details": {},
+        "severity": "Uncertain",
+        "severity_label": "Needs Closer Look",
+        "severity_source": "gemini_vision_preliminary",
+        "severity_explanation": inconclusive_urgency,
+        "severity_description": inconclusive_urgency,
+        "additional_info": {},
+        "references": [],
+        "image_metadata": image_metadata,
+    }
+
+
 def _handle_gemini_prediction(
     active_vision: GeminiVisionService,
     active_catalog: DiseaseCatalog,
@@ -201,12 +261,15 @@ def _handle_gemini_prediction(
 ):
     catalog_entries = active_catalog.list_diseases(selected_flower) or []
     catalog_names = [entry["name"] for entry in catalog_entries]
+    report_id = str(uuid.uuid4())
+    sha8 = getattr(processed, "sha256", "")[:8] or "nohash"
 
     try:
         assessment: PlantVisionAssessment = active_vision.analyze_plant_image(
             pil_image=processed.image,
             selected_flower=selected_flower,
             catalog_disease_names=catalog_names,
+            catalog_entries=catalog_entries,
             request_start=request_start,
         )
     except VisionNotConfiguredError as exc:
@@ -267,8 +330,24 @@ def _handle_gemini_prediction(
             502,
         )
 
-    if not assessment.is_plant:
-        note = f" ({assessment.image_quality_note})" if assessment.image_quality_note else ""
+    subject = (assessment.detected_subject or "").strip().lower()
+    if subject == "not_a_plant":
+        logger.info(
+            "[FloriCare Vision] report_id=%s flower=%s sha8=%s subject=%s part=%s fungal_growth=%s predicted=%s certainty=%s matched=non_plant",
+            report_id,
+            selected_flower,
+            sha8,
+            assessment.detected_subject,
+            assessment.primary_plant_part,
+            assessment.visible_fungal_growth,
+            assessment.predicted_condition_id,
+            assessment.visual_certainty,
+        )
+        clue_note = (
+            f" ({assessment.observed_visual_clues[0]})"
+            if assessment.observed_visual_clues
+            else ""
+        )
         return (
             jsonify(
                 {
@@ -276,32 +355,55 @@ def _handle_gemini_prediction(
                     "error_code": "NON_PLANT_IMAGE",
                     "message": (
                         "The uploaded image does not appear to show a plant, leaf, or flower"
-                        f"{note}. Please upload a clear plant photograph."
+                        f"{clue_note}. Please upload a clear plant photograph."
                     ),
                 }
             ),
             422,
         )
 
-    if not assessment.matches_selected_flower:
-        detected = assessment.detected_flower
-        if detected in {"Rose", "Gerbera"}:
-            return (
-                jsonify(
-                    {
-                        "success": False,
-                        "error_code": "FLOWER_MISMATCH",
-                        "detected_flower": detected,
-                        "selected_flower": selected_flower,
-                        "message": (
-                            f"The uploaded image appears to be {detected}, but you are "
-                            f"currently in the {selected_flower} module. Switch to {detected} "
-                            f"or upload a {selected_flower} photograph."
-                        ),
-                    }
-                ),
-                422,
-            )
+    if subject in {"rose", "gerbera"} and subject != selected_flower.lower():
+        detected = subject.capitalize()
+        logger.info(
+            "[FloriCare Vision] report_id=%s flower=%s sha8=%s subject=%s part=%s fungal_growth=%s predicted=%s certainty=%s matched=wrong_flower",
+            report_id,
+            selected_flower,
+            sha8,
+            assessment.detected_subject,
+            assessment.primary_plant_part,
+            assessment.visible_fungal_growth,
+            assessment.predicted_condition_id,
+            assessment.visual_certainty,
+        )
+        return (
+            jsonify(
+                {
+                    "success": False,
+                    "error_code": "FLOWER_MISMATCH",
+                    "detected_flower": detected,
+                    "selected_flower": selected_flower,
+                    "message": (
+                        f"The uploaded image appears to be {detected}, but you are "
+                        f"currently in the {selected_flower} module. Switch to {detected} "
+                        f"or upload a {selected_flower} photograph."
+                    ),
+                }
+            ),
+            422,
+        )
+
+    if subject == "other_plant":
+        logger.info(
+            "[FloriCare Vision] report_id=%s flower=%s sha8=%s subject=%s part=%s fungal_growth=%s predicted=%s certainty=%s matched=unsupported_flower",
+            report_id,
+            selected_flower,
+            sha8,
+            assessment.detected_subject,
+            assessment.primary_plant_part,
+            assessment.visible_fungal_growth,
+            assessment.predicted_condition_id,
+            assessment.visual_certainty,
+        )
         return (
             jsonify(
                 {
@@ -316,54 +418,85 @@ def _handle_gemini_prediction(
             422,
         )
 
-    normalized_name = assessment.disease_name.strip()
-    if not assessment.is_clear_enough or normalized_name.lower() == "uncertain":
-        quality_detail = (
-            f" ({assessment.image_quality_note})" if assessment.image_quality_note else ""
-        )
-        return (
-            jsonify(
-                {
-                    "success": False,
-                    "uncertain": True,
-                    "error_code": "LOW_CONFIDENCE",
-                    "flower": selected_flower,
-                    "message": (
-                        "Unable to confidently identify the disease. "
-                        f"Please upload a clearer image.{quality_detail}"
-                    ),
-                }
-            ),
-            200,
-        )
+    detected_flower_display = (
+        "Rose"
+        if subject == "rose"
+        else "Gerbera"
+        if subject == "gerbera"
+        else "Unknown"
+    )
+    allowed_ids, _ = active_catalog.build_condition_lookup(selected_flower)
+    known_slugs = set(allowed_ids)
+    sanitized_clues = sanitize_visual_clues(assessment.observed_visual_clues, known_slugs)
+    observed_note = sanitize_observation_text(
+        assessment.visual_observation_summary,
+        sanitized_clues,
+        known_slugs,
+    )
 
-    matched = active_catalog.get_disease(normalized_name, flower_name=selected_flower)
     ai_observations = {
-        "observed_symptoms": assessment.observed_symptoms,
-        "possible_causes": assessment.possible_causes,
+        "detected_subject": assessment.detected_subject,
+        "primary_plant_part": assessment.primary_plant_part,
+        "observed_symptoms": sanitized_clues,
+        "observed_visual_clues": sanitized_clues,
+        "visible_fungal_growth": assessment.visible_fungal_growth,
+        "observed_note": observed_note,
+        "visual_reasoning": observed_note,
+        "candidate_differential": observed_note,
+        "predicted_condition_id": assessment.predicted_condition_id,
+        "visual_certainty": assessment.visual_certainty,
+        "possible_lookalikes": (
+            []
+            if assessment.visual_certainty == "clear"
+            else assessment.possible_lookalikes
+        ),
+        "quick_checks": (
+            [] if assessment.visual_certainty == "clear" else assessment.quick_checks
+        ),
+        "retake_tip": (
+            "" if assessment.visual_certainty == "clear" else assessment.retake_tip
+        ),
         "preliminary_severity": assessment.preliminary_severity,
-        "visual_reasoning": assessment.visual_reasoning,
-        "detected_flower": assessment.detected_flower,
+        "detected_flower": detected_flower_display,
     }
 
-    if not matched:
-        return (
-            jsonify(
-                {
-                    "success": False,
-                    "error_code": "MISSING_DISEASE_INFO",
-                    "flower": selected_flower,
-                    "predicted_disease": normalized_name,
-                    "ai_observations": ai_observations,
-                    "preliminary_disclaimer": PRELIMINARY_DISCLAIMER,
-                    "message": (
-                        f"Gemini Vision noted '{normalized_name}', which does not match a "
-                        f"verified {selected_flower} profile in FloriCare's database. "
-                        "Consult a local agricultural extension officer for confirmation."
-                    ),
-                }
-            ),
-            422,
+    raw_pred_id = (assessment.predicted_condition_id or "").strip()
+    matched = active_catalog.get_by_condition_id(
+        raw_pred_id, flower_name=selected_flower
+    )
+    if raw_pred_id.lower() == "inconclusive_or_other":
+        match_status = "inconclusive"
+    elif matched is None:
+        match_status = "unmatched"
+    else:
+        match_status = "ok"
+
+    logger.info(
+        "[FloriCare Vision] report_id=%s flower=%s sha8=%s subject=%s part=%s fungal_growth=%s predicted=%s certainty=%s matched=%s",
+        report_id,
+        selected_flower,
+        sha8,
+        assessment.detected_subject,
+        assessment.primary_plant_part,
+        assessment.visible_fungal_growth,
+        raw_pred_id,
+        assessment.visual_certainty,
+        match_status,
+    )
+
+    detection_source = f"Google Gemini Vision ({active_vision.model_name})"
+    official_portals = active_catalog.get_official_indian_portals()
+
+    if match_status != "ok" or not matched:
+        return jsonify(
+            _build_inconclusive_payload(
+                flower_name=selected_flower,
+                report_id=report_id,
+                image_metadata=processed.to_metadata(),
+                ai_observations=ai_observations,
+                detection_source=detection_source,
+                official_indian_portals=official_portals,
+            )
         )
 
     flower_name, disease_entry = matched
@@ -371,13 +504,14 @@ def _handle_gemini_prediction(
         flower_name=flower_name,
         disease=disease_entry,
         confidence=None,
-        flower_identified_by_model=assessment.detected_flower in {"Rose", "Gerbera"},
+        flower_identified_by_model=subject == selected_flower.lower(),
         model_severity=assessment.preliminary_severity,
         image_metadata=processed.to_metadata(),
         ai_observations=ai_observations,
         preliminary_disclaimer=PRELIMINARY_DISCLAIMER,
-        detection_source=f"Google Gemini Vision ({active_vision.model_name})",
-        official_indian_portals=active_catalog.get_official_indian_portals(),
+        detection_source=detection_source,
+        report_id=report_id,
+        official_indian_portals=official_portals,
     )
     return jsonify(payload)
 
@@ -1571,6 +1705,11 @@ def create_app(
                         }
                     )
 
+            merged_ai_obs = {
+                **(src_report.get("ai_observations") or {}),
+                **(translated_fields.get("ai_observations") or {}),
+            }
+
             return {
                 **src_report,
                 **translated_fields,
@@ -1581,6 +1720,7 @@ def create_app(
                 "scientific_name": translated_fields.get("scientific_name")
                 or src_report.get("scientific_name"),
                 "confidence": src_report.get("confidence"),
+                "ai_observations": merged_ai_obs or src_report.get("ai_observations"),
                 "references": merged_refs,
                 "official_indian_portals": merged_portals,
                 "severity": src_report.get("severity"),

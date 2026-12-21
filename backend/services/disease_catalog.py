@@ -16,6 +16,45 @@ def _normalize_key(value: str) -> str:
     return re.sub(r"\s+", " ", cleaned)
 
 
+def build_condition_enum_and_lookup(
+    catalog_entries: list[dict[str, Any]] | None,
+) -> tuple[list[str], dict[str, dict[str, Any]]]:
+    """Single source of truth building Vision prompt enum IDs and exact per-flower lookup keys."""
+    ordered_ids: list[str] = []
+    seen: set[str] = set()
+    lookup: dict[str, dict[str, Any]] = {}
+    healthy_entry: dict[str, Any] | None = None
+
+    for entry in catalog_entries or []:
+        if not isinstance(entry, dict):
+            continue
+        cid = str(entry.get("id") or "").strip()
+        if not cid:
+            continue
+        if cid not in seen:
+            seen.add(cid)
+            ordered_ids.append(cid)
+
+        cid_lower = cid.lower()
+        lookup[cid_lower] = entry
+        norm_cid = _normalize_key(cid)
+        if norm_cid:
+            lookup[norm_cid] = entry
+
+        if (entry.get("category") or "").strip().lower() == "healthy":
+            healthy_entry = entry
+
+    if healthy_entry is not None:
+        lookup.setdefault("healthy", healthy_entry)
+
+    for required_id in ("healthy", "inconclusive_or_other"):
+        if required_id not in seen:
+            seen.add(required_id)
+            ordered_ids.append(required_id)
+
+    return ordered_ids, lookup
+
+
 class DiseaseCatalog:
     """Loads and serves Rose and Gerbera pathology profiles without cross-mixing."""
 
@@ -66,6 +105,40 @@ class DiseaseCatalog:
                 return flower_entry["flower_name"], match
 
         return None
+
+    def build_condition_lookup(
+        self, flower_name: str
+    ) -> tuple[list[str], dict[str, dict[str, Any]]]:
+        """Return (allowed_condition_enum, lookup_dict) directly from diseases.json."""
+        diseases = self.list_diseases(flower_name) or []
+        return build_condition_enum_and_lookup(diseases)
+
+    def get_by_condition_id(
+        self, condition_id: str, flower_name: str
+    ) -> tuple[str, dict[str, Any]] | None:
+        """Strictly resolve an exact condition ID (or 'healthy') within one flower only."""
+        raw_target = (condition_id or "").strip().lower()
+        normalized = _normalize_key(raw_target)
+        if (
+            not raw_target
+            or raw_target == "inconclusive_or_other"
+            or normalized == "inconclusive or other"
+        ):
+            return None
+
+        flower_entry = self.get_flower_metadata(flower_name)
+        if not flower_entry:
+            return None
+
+        diseases = flower_entry.get("diseases", [])
+        _, by_id_lookup = build_condition_enum_and_lookup(diseases)
+        matched = by_id_lookup.get(raw_target) or by_id_lookup.get(normalized)
+        if matched is not None:
+            return flower_entry["flower_name"], matched
+
+        # Safe fallback ONLY for exact normalized name/scientific_name/alias match (never index 0 or fuzzy match)
+        alias_match = self._find_in_flower(flower_entry, normalized)
+        return (flower_entry["flower_name"], alias_match) if alias_match else None
 
     @staticmethod
     def _find_in_flower(

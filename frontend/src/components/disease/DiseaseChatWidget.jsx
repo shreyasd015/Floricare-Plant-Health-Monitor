@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../../context/useLanguage'
 import {
+  getDictionary,
+  getLocaleForLanguage,
+  normalizeLanguageCode,
+  resolveLocalizedError,
+  SUPPORTED_LANGUAGES,
+  translateKey,
+} from '../../i18n'
+import {
   deleteChatSession,
   fetchChatSession,
   fetchChatSessions,
@@ -52,8 +60,24 @@ function formatTimestamp(isoString, locale) {
   }
 }
 
-export default function DiseaseChatWidget({ result, localizedResult = null }) {
-  const { language, languages, locale, dict, t, translateError } = useLanguage()
+export default function DiseaseChatWidget({
+  result,
+  localizedResult = null,
+  reportLanguage = null,
+}) {
+  const { language: globalLanguage } = useLanguage()
+  const language = normalizeLanguageCode(reportLanguage || globalLanguage)
+  const dict = useMemo(() => getDictionary(language), [language])
+  const locale = useMemo(() => getLocaleForLanguage(language), [language])
+  const languages = SUPPORTED_LANGUAGES
+  const t = useCallback(
+    (keyPath, ...args) => translateKey(language, keyPath, ...args),
+    [language],
+  )
+  const translateError = useCallback(
+    (err) => resolveLocalizedError(language, err),
+    [language],
+  )
   const chatCopy = dict.chat || {}
   const flower = result.flower
   const diseaseName = result.disease

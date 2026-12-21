@@ -439,7 +439,7 @@ class UpgradesApiTestCase(unittest.TestCase):
     def test_translator_preserves_portals_and_handles_treatments_catalog(self):
         from backend.services.chat_db import TRANSLATION_CACHE_VERSION
 
-        self.assertEqual(TRANSLATION_CACHE_VERSION, "v6_home_cultural")
+        self.assertEqual(TRANSLATION_CACHE_VERSION, "v8_clean_observed_note")
         svc = ReportTranslatorService(api_key="stub-key")
         sample_report = {
             "report_id": "rep-cat-1",
