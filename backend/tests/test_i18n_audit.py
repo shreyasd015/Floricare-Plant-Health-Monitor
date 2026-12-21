@@ -38,6 +38,13 @@ const ARGS_BY_LANG = {
   mr: ['गुलाब', 'काळा ठिपका', 'जेपीईजी', 800, 600, 'आरजीबी', 'जेमिनी', 2026, 2, 6, 2000],
 };
 
+const BIO_OPT_BY_LANG = {
+  en: 'Trichoderma',
+  hi: 'ट्राइकोडर्मा',
+  kn: 'ಟ್ರೈಕೋಡರ್ಮಾ',
+  mr: 'ट्रायकोडर्मा',
+};
+
 function callFnForKey(fn, key, langCode) {
   const [flower, disease, fmt, w, h, colorMode, engine, year, done, total, maxChars] = ARGS_BY_LANG[langCode];
   if (key.endsWith('copyright')) return String(fn(year));
@@ -50,6 +57,13 @@ function callFnForKey(fn, key, langCode) {
   if (key.endsWith('inputPlaceholder')) return String(fn(disease));
   if (key.endsWith('tooLongError')) return String(fn(maxChars));
   if (key.endsWith('messagesCount')) return String(fn(done));
+  if (key.endsWith('planLoggedCount')) return String(fn(done));
+  if (key.endsWith('progressText')) return String(fn(done, total));
+  if (key.endsWith('glanceDoNowMeta') || key.endsWith('glanceBioMeta') || key.endsWith('trackingDayBadge')) return String(fn(done));
+  if (key.endsWith('bioScriptTemplate')) return String(fn(flower, disease, BIO_OPT_BY_LANG[langCode]));
+  if (key.endsWith('shopScriptTemplate') || key.endsWith('nurseryScriptTemplate') || key.endsWith('searchCareTitle')) return String(fn(flower, disease));
+  if (key.endsWith('searchOrganicTitle')) return String(fn(flower));
+  if (key.endsWith('logButton')) return String(fn(done));
   if (key.endsWith('FLOWER_MISMATCH')) return String(fn(flower, disease));
   if (key.endsWith('deleteAria')) return String(fn(`${flower} — ${disease}`));
   if (fn.length >= 2) return String(fn(flower, disease));
@@ -128,6 +142,9 @@ class I18nAuditTests(unittest.TestCase):
         en_keys = set(flattened["en"].keys())
 
         latin_re = re.compile(r"[A-Za-z]{2,}")
+        allowlist_re = re.compile(
+            r"https?://\S+|\b(?:YouTube|UN|FAO|ICAR|KVK|KCC|FloriCare|ppqs\.gov\.in|icardfr\.in|iihr\.res\.in)\b"
+        )
 
         for code in ("en", "hi", "kn", "mr"):
             keys = set(flattened[code].keys())
@@ -155,8 +172,9 @@ class I18nAuditTests(unittest.TestCase):
                     f"Type mismatch at {code}.{key_path}",
                 )
                 if code != "en":
+                    cleaned_val = allowlist_re.sub("", val)
                     self.assertIsNone(
-                        latin_re.search(val),
+                        latin_re.search(cleaned_val),
                         f"Latin text leaked into {code}.{key_path}: {val!r}",
                     )
                     self.assertIsNone(
@@ -270,29 +288,33 @@ class I18nAuditTests(unittest.TestCase):
         self.chat_db.add_message(sess["id"], "user", "What should I do?")
         self.chat_db.set_checklist_item("rep-keep-1", "treat.immediate_actions.0", True)
 
-        # Inject a corrupted pre-v3 translation row directly and close handle explicitly
+        # Inject stale translation rows (both v1 and v3_pure_script_fix) and close handle explicitly
         with contextlib.closing(sqlite3.connect(str(self.db_path))) as conn:
-            conn.execute(
-                """
-                INSERT INTO report_translations (report_id, language, cache_version, translated_json, created_at)
-                VALUES (?, ?, ?, ?, ?)
-                """,
-                (
-                    "rep-stale-1",
-                    "kn",
-                    "v1",
-                    json.dumps({"disease": "ಸುರುಳಿಯಾun:ೊಳ್ಳುವುದು"}, ensure_ascii=False),
-                    "2026-12-01T00:00:00Z",
-                ),
-            )
+            for stale_ver in ("v1", "v3_pure_script_fix"):
+                conn.execute(
+                    """
+                    INSERT INTO report_translations (report_id, language, cache_version, translated_json, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (
+                        f"rep-stale-{stale_ver}",
+                        "kn",
+                        stale_ver,
+                        json.dumps({"disease": "ಸುರುಳಿಯಾun:ೊಳ್ಳುವುದು"}, ensure_ascii=False),
+                        "2026-12-01T00:00:00Z",
+                    ),
+                )
             conn.commit()
 
         reopened = ChatDatabase(self.db_path)
-        self.assertIsNone(
-            reopened.get_cached_translation(
-                "rep-stale-1", "kn", cache_version=TRANSLATION_CACHE_VERSION
+        for stale_ver in ("v1", "v3_pure_script_fix"):
+            self.assertIsNone(
+                reopened.get_cached_translation(
+                    f"rep-stale-{stale_ver}",
+                    "kn",
+                    cache_version=TRANSLATION_CACHE_VERSION,
+                )
             )
-        )
         loaded_sess = reopened.get_session(sess["id"])
         self.assertIsNotNone(loaded_sess)
         self.assertEqual(len(loaded_sess["messages"]), 1)

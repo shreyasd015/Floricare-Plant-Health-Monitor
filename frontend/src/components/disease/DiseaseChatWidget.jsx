@@ -74,6 +74,12 @@ export default function DiseaseChatWidget({ result, localizedResult = null }) {
   )
 
   const [isOpen, setIsOpen] = useState(false)
+
+  useEffect(() => {
+    const handleOpenEvent = () => setIsOpen(true)
+    window.addEventListener('floricare:open-chat', handleOpenEvent)
+    return () => window.removeEventListener('floricare:open-chat', handleOpenEvent)
+  }, [])
   const [view, setView] = useState('chat') // 'chat' | 'history'
   const [sessionId, setSessionId] = useState(() => {
     try {
@@ -105,6 +111,7 @@ export default function DiseaseChatWidget({ result, localizedResult = null }) {
 
   const detectionContext = useMemo(
     () => ({
+      report_id: result.report_id,
       flower: result.flower,
       disease: result.disease,
       scientific_name: result.scientific_name,

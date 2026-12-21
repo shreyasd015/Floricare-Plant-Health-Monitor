@@ -6,12 +6,12 @@ import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "floricare.db"
-TRANSLATION_CACHE_VERSION = "v3_pure_script_fix"
+TRANSLATION_CACHE_VERSION = "v6_home_cultural"
 
 
 class ChatDatabaseError(RuntimeError):
@@ -88,11 +88,38 @@ class ChatDatabase:
                 CREATE TABLE IF NOT EXISTS report_translations (
                     report_id TEXT NOT NULL,
                     language TEXT NOT NULL,
-                    cache_version TEXT NOT NULL DEFAULT 'v3_pure_script_fix',
+                    cache_version TEXT NOT NULL DEFAULT 'v5_brick25_workbench',
                     translated_json TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     PRIMARY KEY (report_id, language)
                 );
+
+                CREATE TABLE IF NOT EXISTS treatment_plans (
+                    id TEXT PRIMARY KEY,
+                    report_id TEXT NOT NULL UNIQUE,
+                    flower TEXT NOT NULL,
+                    disease_name TEXT NOT NULL,
+                    setup_type TEXT NOT NULL DEFAULT 'polyhouse',
+                    spread_level TEXT NOT NULL DEFAULT 'spreading',
+                    started_at TEXT NOT NULL,
+                    next_review_date TEXT NOT NULL,
+                    repeat_interval_days INTEGER NOT NULL DEFAULT 7,
+                    status TEXT NOT NULL DEFAULT 'active'
+                );
+
+                CREATE TABLE IF NOT EXISTS treatment_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    plan_id TEXT NOT NULL,
+                    action_tier TEXT NOT NULL CHECK (action_tier IN ('cultural', 'biological', 'chemical')),
+                    item_name TEXT NOT NULL,
+                    frac_group TEXT,
+                    performed_at TEXT NOT NULL,
+                    notes TEXT NOT NULL DEFAULT '',
+                    FOREIGN KEY (plan_id) REFERENCES treatment_plans(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_treatment_logs_plan_id
+                    ON treatment_logs (plan_id, performed_at DESC, id DESC);
                 """
             )
             cols = {
@@ -350,3 +377,212 @@ class ChatDatabase:
                 """,
                 (report_id, language, cache_version, serialized, now),
             )
+
+    @staticmethod
+    def _deserialize_treatment_plan(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "report_id": row["report_id"],
+            "flower": row["flower"],
+            "disease_name": row["disease_name"],
+            "setup_type": row["setup_type"],
+            "spread_level": row["spread_level"],
+            "started_at": row["started_at"],
+            "next_review_date": row["next_review_date"],
+            "repeat_interval_days": int(row["repeat_interval_days"]),
+            "status": row["status"],
+        }
+
+    @staticmethod
+    def _deserialize_treatment_log(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "id": int(row["id"]),
+            "plan_id": row["plan_id"],
+            "action_tier": row["action_tier"],
+            "item_name": row["item_name"],
+            "frac_group": row["frac_group"],
+            "performed_at": row["performed_at"],
+            "notes": row["notes"] or "",
+        }
+
+    def create_or_resume_treatment_plan(
+        self,
+        *,
+        report_id: str,
+        flower: str,
+        disease_name: str,
+        setup_type: str = "polyhouse",
+        spread_level: str = "spreading",
+        repeat_interval_days: int = 7,
+    ) -> dict[str, Any]:
+        clean_interval = max(7, min(14, int(repeat_interval_days or 7)))
+        now_dt = datetime.now(timezone.utc)
+        started_at = now_dt.strftime("%Y-%m-%d")
+        next_review = (now_dt + timedelta(days=clean_interval)).strftime("%Y-%m-%d")
+        plan_id = str(uuid.uuid4())
+
+        with self._connect() as conn:
+            existing = conn.execute(
+                "SELECT * FROM treatment_plans WHERE report_id = ?", (report_id,)
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    """
+                    INSERT INTO treatment_plans (
+                        id, report_id, flower, disease_name, setup_type,
+                        spread_level, started_at, next_review_date,
+                        repeat_interval_days, status
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')
+                    """,
+                    (
+                        plan_id,
+                        report_id,
+                        flower.strip(),
+                        disease_name.strip(),
+                        setup_type.strip(),
+                        spread_level.strip(),
+                        started_at,
+                        next_review,
+                        clean_interval,
+                    ),
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE treatment_plans
+                    SET setup_type = ?, spread_level = ?
+                    WHERE report_id = ?
+                    """,
+                    (setup_type.strip(), spread_level.strip(), report_id),
+                )
+
+        bundle = self.get_treatment_plan_by_report(report_id)
+        assert bundle is not None
+        return bundle
+
+    def get_treatment_plan_by_report(self, report_id: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            plan_row = conn.execute(
+                "SELECT * FROM treatment_plans WHERE report_id = ?", (report_id,)
+            ).fetchone()
+            if plan_row is None:
+                return None
+
+            log_rows = conn.execute(
+                """
+                SELECT * FROM treatment_logs
+                WHERE plan_id = ?
+                ORDER BY performed_at ASC, id ASC
+                """,
+                (plan_row["id"],),
+            ).fetchall()
+
+            last_chem_row = conn.execute(
+                """
+                SELECT frac_group FROM treatment_logs
+                WHERE plan_id = ? AND action_tier = 'chemical'
+                  AND frac_group IS NOT NULL AND TRIM(frac_group) != ''
+                ORDER BY performed_at DESC, id DESC
+                LIMIT 1
+                """,
+                (plan_row["id"],),
+            ).fetchone()
+
+        return {
+            "plan": self._deserialize_treatment_plan(plan_row),
+            "logs": [self._deserialize_treatment_log(r) for r in log_rows],
+            "last_chemical_frac": last_chem_row["frac_group"] if last_chem_row else None,
+        }
+
+    def get_latest_treatment_log(self, report_id: str) -> dict[str, Any] | None:
+        if not report_id:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT l.*
+                FROM treatment_logs l
+                JOIN treatment_plans p ON p.id = l.plan_id
+                WHERE p.report_id = ?
+                ORDER BY l.performed_at DESC, l.id DESC
+                LIMIT 1
+                """,
+                (report_id,),
+            ).fetchone()
+        return self._deserialize_treatment_log(row) if row is not None else None
+
+    def add_treatment_log(
+        self,
+        *,
+        report_id: str,
+        action_tier: str,
+        item_name: str,
+        frac_group: str | None = None,
+        performed_at: str | None = None,
+        notes: str = "",
+    ) -> dict[str, Any]:
+        tier = action_tier.strip().lower()
+        if tier not in {"cultural", "biological", "chemical"}:
+            raise ValueError("action_tier must be cultural, biological, or chemical.")
+
+        clean_date = (performed_at or "").strip() or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        clean_frac = (frac_group or "").strip() or None
+
+        with self._connect() as conn:
+            plan_row = conn.execute(
+                "SELECT id FROM treatment_plans WHERE report_id = ?", (report_id,)
+            ).fetchone()
+            if plan_row is None:
+                raise ChatDatabaseError(
+                    f"No active treatment plan found for report '{report_id}'."
+                )
+
+            cursor = conn.execute(
+                """
+                INSERT INTO treatment_logs (plan_id, action_tier, item_name, frac_group, performed_at, notes)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    plan_row["id"],
+                    tier,
+                    item_name.strip(),
+                    clean_frac,
+                    clean_date,
+                    (notes or "").strip(),
+                ),
+            )
+            inserted = conn.execute(
+                "SELECT * FROM treatment_logs WHERE id = ?", (cursor.lastrowid,)
+            ).fetchone()
+
+        bundle = self.get_treatment_plan_by_report(report_id)
+        assert bundle is not None and inserted is not None
+        return {
+            "log": self._deserialize_treatment_log(inserted),
+            **bundle,
+        }
+
+    def delete_treatment_log(self, log_id: int) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT l.id, p.report_id
+                FROM treatment_logs l
+                JOIN treatment_plans p ON p.id = l.plan_id
+                WHERE l.id = ?
+                """,
+                (log_id,),
+            ).fetchone()
+            if row is None:
+                return None
+
+            report_id = row["report_id"]
+            conn.execute("DELETE FROM treatment_logs WHERE id = ?", (log_id,))
+
+        bundle = self.get_treatment_plan_by_report(report_id)
+        return {
+            "deleted": True,
+            "report_id": report_id,
+            **(bundle or {"plan": None, "logs": [], "last_chemical_frac": None}),
+        }

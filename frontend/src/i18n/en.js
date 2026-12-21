@@ -330,14 +330,350 @@ export const en = {
       safetyTitle: 'Agricultural Label & Safety Notice',
       safetyBody:
         'FloriCare does not prescribe arbitrary pesticide dosages. Any chemical or biological product should be verified for crop registration and applied strictly according to the product label and local agricultural extension guidance.',
+      filterLabel: 'Treatment Filter:',
+      filterAria: 'Filter treatment tiers',
+      filterAll: 'All Options',
+      filterOrganic: 'Organic / Chemical-Free Only',
+      organicActiveNote:
+        'Showing non-chemical cultural actions and biological options only. Switch to All Options to view label-guided chemical protectants.',
+      tier1Title: 'Tier 1 — Cultural & Physical First',
+      tier1Badge: 'Start Here · Chemical-Free',
+      tier1Subtitle:
+        'Immediate non-chemical sanitation, moisture, and airflow practices to halt spore buildup.',
+      tier2Title: 'Tier 2 — Biological / Low-Risk Options',
+      tier2Badge: 'Low-Risk · Bio-Agent',
+      tier2Subtitle:
+        'Preventive microbial and botanical options cited in verified extension profiles.',
+      tier2Empty:
+        'No standalone biological product has reliable curative control documented for this condition — prioritize Tier 1 environmental dehumidification and strict sanitation first.',
+      tier2TypeLabel: 'Option Type',
+      tier2LabelStatusLabel: 'Registration Check',
+      tier2SourceLabel: 'Reference',
+      tier3Title: 'Tier 3 — Label-Guided Chemical Options',
+      tier3Badge: 'Verify Product Label',
+      tier3Subtitle:
+        'Chemical options mapped strictly from verified extension mentions — never curated as a dosage prescription.',
+      tier3SafetyTitle: 'CIB&RC Verification & Safe Spray Reminder',
+      tier3SafetyBody:
+        'Check the official CIB&RC banned, refused, or restricted pesticides list on ppqs.gov.in before purchase. Avoid spraying during peak afternoon heat or right before rain, wear required protective gear, and never tank-mix products without label approval.',
+      tier3Empty: 'No chemical options are cataloged for this profile.',
+      tableHeaders: {
+        ingredientFormulation: 'Active Ingredient & Formulation',
+        typeRotation: 'Type / Rotation',
+        cibrcStatus: 'CIB&RC Label Status',
+        safetyTiming: 'Safety Gear & Spray Timing',
+        dosageGuidance: 'Dosage Guidance',
+      },
+      cardFieldLabels: {
+        formulation: 'Formulation',
+        modeOfAction: 'Mode / Role',
+        rotationGroup: 'Rotation Group',
+        ppe: 'Protective Gear',
+        sprayTiming: 'Spray Timing',
+        source: 'Source',
+      },
+      supportingHeading: 'Application & Safety Precautions',
+      portalsHeading: 'Official Indian Verification Portals',
+      portalsSub:
+        'Check approved fungicide registrations, banned/restricted updates, and ICAR crop advisories directly on official portals:',
+      printFilterAll:
+        'Active Filter: All Options (Tier 1 Cultural, Tier 2 Biological & Tier 3 Chemical)',
+      printFilterOrganic:
+        'Active Filter: Organic / Chemical-Free Only (Tier 1 Cultural & Tier 2 Biological)',
+      setupLabel: 'Growing Setup',
+      setupOptions: {
+        pots: 'Balcony Pots',
+        garden: 'Garden Bed',
+        polyhouse: 'Polyhouse',
+      },
+      spreadLabel: 'Spread Level',
+      spreadOptions: {
+        few: 'Few Spots',
+        spreading: 'Spreading',
+        heavy: 'Heavy Damage',
+      },
+      contextNotes: {
+        mildHome:
+          'Priority for your setup: Hand-pick spotted leaves, improve spacing/airflow, and start with Tier 1 cultural + Tier 2 biological steps first — chemical sprays may not be needed if spread stays low.',
+        moderateSpread:
+          'Priority for your setup: Combine Tier 1 sanitation and drip/root watering with Tier 2 biological protectants, monitoring new shoots closely every 2–3 days.',
+        severePolyhouse:
+          'Priority for your setup: Focus immediately on strict sanitation, airflow/humidity control, and consult your nearest KVK or KCC 1800-180-1551 before applying Tier 3 label-guided options.',
+      },
+      compatTitle: 'Check Compatibility',
+      compatSubtitle:
+        'Tick 2 or more Tier 2 / Tier 3 options you plan to apply to check for known tank-mix or rotation conflicts.',
+      compatToggleBtn: 'Check Compatibility',
+      compatHideBtn: 'Hide Checker',
+      compatSelectHint: 'Select at least 2 options below to run a compatibility check.',
+      compatClearBtn: 'Clear Selection',
+      compatSulfurOilWarning:
+        'Do Not Combine: Horticultural/neem oils risk severe leaf burn near sulfur applications (avoid combining or spraying oils within 30 days of a sulfur application per UNR Extension guidance; confirm the exact waiting gap on your product label).',
+      compatBioChemWarning:
+        'Do Not Tank-Mix: Chemical fungicides can harm beneficial bio-fungicide microbes (Bacillus, Trichoderma, Pseudomonas); apply separately and follow label waiting gaps.',
+      compatSameFracWarning:
+        'Resistance Warning: Both selected options share reference FRAC group',
+      compatSameFracAdvice:
+        'Rotate to a different mode-of-action group rather than repeating the same FRAC code.',
+      compatNoConflict:
+        'No listed conflict — still verify tank-mix compatibility on both product labels before mixing.',
+      fracRefLabel: 'Reference FRAC Group',
+      fracCheckPack: 'Check pack',
+      fracRotationDisclaimer:
+        'Reference FRAC groups shown for resistance rotation only — not Indian CIB&RC crop approvals.',
+      lastSprayedLabel: 'What did you spray last time?',
+      lastSprayedNone: 'None / Not sprayed recently',
+      lastSprayedAutoNote: 'Auto-filled from your latest logged chemical step.',
+      rotateNextBadge: 'Rotate Next Time',
+      multiSiteLowRiskNote:
+        'Multi-site M groups generally carry lower resistance risk than single-site groups (1, 3, 11).',
+      planStartBtn: 'Start This Treatment Plan',
+      planStartingBtn: 'Starting Plan...',
+      planActiveBadge: 'Active Plan',
+      planDay0Label: 'Day 0 Started',
+      planLoggedCount: (count) => `${count} logged steps`,
+      planReviewDateLabel: 'Follow-up Check',
+      planIntervalNote:
+        'General check-in reminder (7–14 days); actual spray intervals must always follow the product label.',
+      planLogsHeading: 'Treatment & Spray Log',
+      planLogsEmpty:
+        'No steps logged yet. Use Mark Done on any Tier 1, 2, or 3 action below to record dates and notes.',
+      markDoneBtn: 'Mark Done',
+      markDoneSaving: 'Saving...',
+      logDateLabel: 'Date',
+      logNotePlaceholder: 'Optional field note (e.g. morning spray, pruned lower leaves)...',
+      undoBtn: 'Undo',
+      planDemoNote:
+        'Demo Mode: treatment plan & spray logs are saved locally in your browser.',
+      planErrorMsg: 'Unable to update treatment plan or log right now.',
+      printSetupLabel: 'Growing Setup',
+      printSpreadLabel: 'Spread Level',
+      printLogsHeading: 'Logged Treatment Steps',
+      filterOrganicSimple: 'Organic Only',
+      planStartBtnSimple: 'Start Plan',
+      step1Title: 'Step 1: Do This Today',
+      step1Subtitle: 'Free steps that stop the spread right away.',
+      doneLabel: 'Done',
+      step2Title: 'Step 2: Try Safe / Bio Options',
+      step2Subtitle: 'Lower-risk options for early spots.',
+      step3Title: 'Step 3: If It Still Spreads',
+      step3Subtitle: 'Crop-labelled sprays and expert support when home care is not enough.',
+      step3PackLine:
+        'Ask your agri-shop or KVK for a crop-labelled product and follow the dose printed on the pack.',
+      safetyChipGloves: 'Wear gloves & mask',
+      safetyChipTiming: 'Spray cool morning/evening',
+      safetyChipWeather: 'Avoid rain & hot sun',
+      step3KccBtn: 'Call KCC 1800-180-1551 (Free)',
+      step3AdvancedHint:
+        'Mixing sprays or spraying repeatedly? Open Advanced Tools below.',
+      advancedToolsToggle:
+        'Advanced Tools (Setup filter · Check Compatibility · Spray Rotation · Govt Links)',
+      playbook: {
+        audienceAria: 'Select growing environment',
+        audienceHome: 'Home / Pots',
+        audienceFarm: 'Garden / Farm',
+        chemicalFreeToggle: 'Chemical-Free Only',
+        progressText: (done, total) => `${done} / ${total} done`,
+        startTrackingBtn: 'Start Tracking',
+        trackingDayBadge: (day) => `Day ${day} · Tracking`,
+        glanceDoNowTitle: 'Do Now (Free)',
+        glanceDoNowMeta: (count) => `${count} steps · Takes a few minutes`,
+        glanceBioTitle: 'Safe / Bio',
+        glanceBioMeta: (count) => `${count} options · Gentle first try`,
+        glanceSpreadTitle: 'If Spreading',
+        glanceSpreadMeta: 'Label-guided help',
+        glanceSpreadHidden: 'Hidden (Chemical-Free)',
+        actionsTitle: 'Do This First — Free & Fast',
+        actionsSubHome:
+          'Simple pot and balcony steps to stop spots spreading without any spray.',
+        actionsSubFarm:
+          'Immediate bed and polyhouse sanitation steps to halt spread right away.',
+        bioTitle: 'Gentle & Organic Options (Try This First)',
+        bioSubtitle:
+          'Lower-risk biological and botanical options cited in verified guides.',
+        spreadingTitle: 'If It Keeps Spreading (Label-Guided Help)',
+        spreadingSubtitle:
+          'Verify crop registration and follow only the exact dose printed on the product pack.',
+        markUsedBtn: 'Mark Used',
+        shopScriptTitle: 'What to Ask at the Shop / KVK',
+        shopScriptTemplate: (flowerName, diseaseName) =>
+          `I have a ${flowerName} plant showing signs of ${diseaseName}. Please suggest a CIB&RC-registered product for this crop, show me the safe pack dose, and confirm any waiting gap.`,
+        copyBtn: 'Copy',
+        copiedBtn: 'Copied!',
+        safeGlovesTitle: 'Gloves & Mask',
+        safeGlovesSub: 'Wear basic protective gear',
+        safeCoolTitle: 'Cool Hours',
+        safeCoolSub: 'Morning or evening; avoid hot sun',
+        safeDryTitle: 'Dry & Calm',
+        safeDrySub: 'Avoid rain and strong wind',
+        safePackTitle: 'Pack Dose Only',
+        safePackSub: 'Keep away from kids & pets',
+        checkMixSafetyLink: 'Check spray mixing safety',
+        videosTitle: 'Watch & Learn (Video Guides)',
+        videosSubtitle:
+          'Trusted official tutorials and safe searches for hands-on care.',
+        videosSafetyLine:
+          'Curated official guides & safe searches — always verify product dosages on the official pack label.',
+        watchOnYoutube: 'Watch on YouTube',
+        officialChannelsLabel: 'Official Channels',
+        officialChannels: {
+          icarIndia: 'ICAR India',
+          icarDfr: 'ICAR–DFR Pune',
+        },
+        videoTitles: {
+          faoPpe: 'Safe Spray Protection & Protective Gear (PPE)',
+          uhfSafety: 'Safe Use of Pesticides & Label Reading',
+          kvkRosePruning: 'Rose Pruning & Canopy Care Guide',
+          icarGerbera: 'Gerbera Cultivation & Care Podcast',
+        },
+        videoTags: {
+          allPlants: 'All plants',
+          safety: 'Safety',
+          rose: 'Rose',
+          gerbera: 'Gerbera',
+          searchCare: 'Care & Management',
+          searchOrganic: 'Organic Care',
+          youtubeSearch: 'YouTube Search',
+        },
+        videoLangs: {
+          english: 'English',
+          englishHindi: 'English / Hindi',
+          kannada: 'Kannada',
+        },
+        searchCareTitle: (flowerName, diseaseName) =>
+          `${flowerName} ${diseaseName} care & KVK/ICAR guides`,
+        searchOrganicTitle: (flowerName) =>
+          `How to use Trichoderma bio-fungicide for ${flowerName}`,
+        helpDockTitle: 'Still unsure or spots spreading fast?',
+        helpDockSubtitle:
+          'Talk free with a Kisan Call Centre advisor or ask FloriCare AI about your scan.',
+        askAiBtn: 'Ask FloriCare AI',
+        moreToolsToggle:
+          'More Tools & Official Links (Mix Safety · Spray Rotation · Log · Govt Portals)',
+        noChemicalsToggle: 'No Chemicals',
+        savedLocallyNote: 'Saved in this browser (offline fallback active).',
+        step1TabTitle: '1 · Do Today',
+        step1TabMeta: 'Free · Few mins',
+        step2TabTitle: '2 · Safe Options',
+        step2TabMeta: 'Organic / Bio',
+        step3TabTitle: '3 · If Spreading',
+        step3TabMeta: 'Last resort',
+        showAllStepsLink: 'Show all steps',
+        stepViewLink: 'Step view',
+        nextSafeOptionsBtn: 'Next: Safe Options',
+        nextIfSpreadingBtn: 'Next: If Spreading',
+        backBtn: 'Back',
+        allDoneNoChemBadge: 'All done for now — check videos below',
+        spreadingShortLine:
+          'Ask for a crop-labelled product and follow only the pack dose.',
+        copyShopBtn: 'Copy Shop Question',
+        openAdvancedToolsLink: 'Need to check spray mixing? Open Advanced Tools',
+        icarDfrChannelTitle:
+          'ICAR–DFR Pune: Official Floriculture Advisories & Guides',
+        icarDfrTag: 'Official Channel',
+        youtubeOfficialLang: 'Official',
+        step2UsageTipHome:
+          'Home / Pot tip: Spot-treat only affected shoots using a clean hand sprayer after trimming damaged leaves.',
+        step2UsageTipFarm:
+          'Garden / Farm tip: Coat upper and lower canopies evenly during cool hours and keep airflow moving across beds.',
+        checkOverviewPortalsLink: 'Check approved products on Overview',
+        checkMixChip: 'Check Mix Safety',
+        sprayRotationChip: 'Spray Rotation Log',
+        logButton: (count) => `Log (${count})`,
+        logDrawerTitle: 'Logged Actions & Sprays',
+        logDrawerEmpty: 'No completed steps logged yet.',
+        copyNurseryBtn: 'Copy Nursery Question',
+        nurseryScriptTemplate: (flowerName, diseaseName) =>
+          `I have a potted ${flowerName} showing signs of ${diseaseName}. Please suggest a small home-use crop-labelled product, show me the safe pack dose, and confirm any pet/kid waiting safety gap.`,
+        safeGlovesSubHome: 'Wear gloves, mask & long sleeves',
+        safeGlovesSubFarm: 'Wear gloves, mask & long sleeves',
+        safePackSubHome: 'Follow pack dose; keep kids & pets away until dry',
+        safePackSubFarm: 'Follow pack dose; keep kids & pets away until dry',
+        usedBadgeLabel: 'Used',
+        bioRowBestForLabel: 'Best for',
+        bioRowWhenLabel: 'When to apply',
+        bioRowWatchOutLabel: 'Watch out',
+        bioSharedMixWarning:
+          "Don't tank-mix live bio-fungicides with chemical fungicides — check the pack label for waiting gap.",
+        bioProfiles: {
+          bacterial: {
+            bestFor: 'Preventive spray on clean healthy shoots ahead of damp weather.',
+            when: 'Cool evening or cloudy hours; check pack label for form & dose.',
+            watchOut: 'Check live-culture expiry date and store in a cool shaded place.',
+          },
+          fungal: {
+            bestFor: 'Preventive protection on clean foliage, buds, or root zones per label.',
+            when: 'Cool moist hours away from harsh midday sun so microbes establish well.',
+            watchOut: 'Check live-spore expiry, store cool, and verify foliar vs. soil label.',
+          },
+          oil: {
+            bestFor: 'Contact knockdown of mild early spots on well-watered plants.',
+            when: 'Cool morning or evening hours; avoid peak afternoon sun or heat stress.',
+            watchOut: 'Never spray oils soon after sulfur (confirm pack gap; 14–30 days in guides).',
+          },
+          bicarbonate: {
+            bestFor: 'Quick surface contact suppression on early powdery mildew spots.',
+            when: 'Cool morning or overcast hours with even coverage; follow pack dose.',
+            watchOut: 'Test a few leaves first on stressed plants for marginal leaf tip burn.',
+          },
+          general: {
+            bestFor: 'Supportive low-risk barrier on emerging healthy foliage and buds.',
+            when: 'Cool morning or evening hours; verify exact rate on the product pack.',
+            watchOut: 'Follow label heat limits, crop safety notes, and pack waiting intervals.',
+          },
+        },
+        bioScriptTitle: 'Copy Bio Question',
+        bioScriptTemplate: (flowerName, diseaseName, optionNames) =>
+          `Hello, I have a ${flowerName} plant with ${diseaseName}. Do you have a crop-labelled bio-fungicide (such as ${optionNames})? Please confirm the pack dose and storage expiry.`,
+        step2ToStep3Hint:
+          'Check fresh buds over the coming days — if new spots keep spreading, continue to Step 3.',
+        step3OptionHeadingHome: 'Ask for a home-safe labelled spray',
+        step3OptionHeadingFarm: 'Ask for a crop-registered fungicide',
+        nurseryScriptHeading: 'What to Ask at the Nursery',
+        safeGlovesSubSimple: 'Wear gloves, mask & long sleeves',
+        safePackSubSimple: 'Follow pack dose; keep kids & pets away until dry',
+        watchSafetyVideosBtn: 'Watch Safety Videos',
+      },
+      overviewPortalsSub:
+        'Check registered products, restricted lists, and official ICAR floriculture advisories:',
+      defaultPortals: [
+        {
+          id: 'cibrc-major-uses',
+          title: 'CIB&RC Major Uses of Pesticides',
+          description:
+            'Fungicides & Bio-Pesticides (Fungicide) approved crop-wise lists as on 30.09.2026.',
+          url: 'https://ppqs.gov.in/divisions/cib-rc/major-uses-of-pesticides',
+        },
+        {
+          id: 'cibrc-registered-products',
+          title: 'CIB&RC Registered Products',
+          description:
+            'Registered product directory including the banned, refused registration, and restricted pesticides list as on 31.10.2026.',
+          url: 'https://ppqs.gov.in/divisions/cib-rc/registered-products',
+        },
+        {
+          id: 'icar-dfr',
+          title: 'ICAR–Directorate of Floricultural Research, Pune',
+          description:
+            'National floriculture research advisories and crop-protection publications.',
+          url: 'https://icardfr.in/',
+        },
+        {
+          id: 'icar-iihr',
+          title: 'ICAR–Indian Institute of Horticultural Research, Bengaluru',
+          description:
+            'Horticultural disease diagnostics, bio-control resources, and extension bulletins.',
+          url: 'https://iihr.res.in/',
+        },
+      ],
       groups: {
         immediate_actions: '1. Immediate Actions',
         infected_parts_management: '2. Infected Plant Part Management',
         cultural_practices: '3. Cultural Practices',
         biological_options: '4. Biological Treatment Options',
         chemical_options: '5. Chemical Treatment Options (Label-Guided)',
-        application_instructions: '6. Application Instructions',
-        precautions: '7. Precautions While Applying Treatments',
+        application_instructions: 'Application Instructions',
+        precautions: 'Precautions While Applying Treatments',
       },
     },
     prevention: {

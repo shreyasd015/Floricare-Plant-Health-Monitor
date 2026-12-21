@@ -1,9 +1,35 @@
 {
   "metadata": {
-    "version": "1.0.0",
-    "last_updated": "2026-12-19",
+    "version": "1.1.0",
+    "last_updated": "2026-12-20",
     "disclaimer": "Advisory guidance is compiled from university extension and ICAR plant pathology publications. Always follow registered product labels and consult local agricultural extension officers before applying chemical treatments."
   },
+  "official_indian_portals": [
+    {
+      "id": "cibrc-major-uses",
+      "title": "CIB&RC Major Uses of Pesticides",
+      "description": "Fungicides & Bio-Pesticides (Fungicide) approved crop-wise lists as on 30.09.2026.",
+      "url": "https://ppqs.gov.in/divisions/cib-rc/major-uses-of-pesticides"
+    },
+    {
+      "id": "cibrc-registered-products",
+      "title": "CIB&RC Registered Products",
+      "description": "Registered product directory including the banned, refused registration, and restricted pesticides list as on 31.10.2026.",
+      "url": "https://ppqs.gov.in/divisions/cib-rc/registered-products"
+    },
+    {
+      "id": "icar-dfr",
+      "title": "ICAR–Directorate of Floricultural Research, Pune",
+      "description": "National floriculture research advisories and crop-protection publications.",
+      "url": "https://icardfr.in/"
+    },
+    {
+      "id": "icar-iihr",
+      "title": "ICAR–Indian Institute of Horticultural Research, Bengaluru",
+      "description": "Horticultural disease diagnostics, bio-control resources, and extension bulletins.",
+      "url": "https://iihr.res.in/"
+    }
+  ],
   "flowers": {
     "rose": {
       "flower_name": "Rose",
@@ -78,6 +104,86 @@
               "Read and follow all label instructions, protective equipment requirements, and re-entry intervals.",
               "Do not apply sulfur or horticultural oil sprays within the restricted interval specified on the label or when ambient temperatures exceed 32°C (90°F), to prevent leaf burn (phytotoxicity).",
               "Avoid spraying during strong winds or when pollinators are actively foraging on open blooms."
+            ]
+          },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Pick off spotted rose leaves and sweep fallen leaves from pot soil and saucers into a sealed bag.",
+              "Wipe pruning scissors with alcohol or soap water before trimming another branch or pot.",
+              "Water only the pot soil in the morning so leaves stay dry, and move pots to a sunny, breezy spot.",
+              "Space rose pots apart slightly so morning dew dries fast and spots cannot splash between plants."
+            ],
+            "cultural": [
+              "Pick off infected leaves from the plant and collect all fallen leaves from the soil or bed surface immediately.",
+              "Stop overhead watering and switch to drip or base-level irrigation.",
+              "Inspect nearby rose bushes for early spotting on lower shaded leaves.",
+              "Prune out heavily spotted leaves and dark cane lesions using clean secateurs; bag and discard debris away from beds without home composting.",
+              "Sanitize pruning blades between plants with isopropyl alcohol or a disinfectant solution.",
+              "Open up the inner canopy through selective pruning and apply clean organic mulch around the base to limit soil-splash of spores."
+            ],
+            "biological": [
+              {
+                "name": "Bacillus subtilis",
+                "type": "Bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive foliar bio-fungicide noted in extension guidance to help suppress early spore establishment when applied before wet periods.",
+                "verification_source": "UC IPM / Purdue University Extension"
+              },
+              {
+                "name": "Streptomyces lydicus",
+                "type": "Bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive microbial bio-fungicide noted in extension guidance to suppress early spore colonization ahead of wet spells.",
+                "verification_source": "UC IPM / Clemson Cooperative Extension"
+              },
+              {
+                "name": "Horticultural oils or neem-based sprays",
+                "type": "Botanical / Mineral oil",
+                "frac_group": "NC",
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "May suppress early surface spores when applied per label during moderate temperatures; avoid intense midday heat above 32°C, drought stress, or spraying within restricted intervals of sulfur.",
+                "verification_source": "UC IPM Pest Notes: Roses (pn7465)"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Copper-based formulations",
+                "frac_group": "M1",
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Protectant fungicide (follow FRAC mode-of-action rotation on product label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label protective equipment and re-entry intervals",
+                "spray_conditions": "Cover upper and lower surfaces of newly emerging foliage before prolonged wet spells or after sanitation pruning; avoid strong winds and active pollinator foraging on open blooms",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM / Clemson HGIC 2107"
+              },
+              {
+                "active_ingredient": "Sulfur-based sprays",
+                "frac_group": "M2",
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Protectant fungicide (follow FRAC mode-of-action rotation on product label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label protective equipment and re-entry intervals",
+                "spray_conditions": "Do not apply above 32°C or within restricted label intervals after horticultural oil sprays to prevent leaf burn; avoid strong winds and open-bloom pollinator foraging",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM / Purdue BP-139-W"
+              },
+              {
+                "active_ingredient": "Extension-recommended systemic or broad-spectrum rose fungicides",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Not specified in source — confirm on product label",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label protective equipment and re-entry intervals",
+                "spray_conditions": "Use protectively on uninfected new foliage after sanitation pruning; rotate different FRAC classes across the season and avoid spraying in strong winds or over foraging pollinators",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM / Clemson HGIC 2107"
+              }
             ]
           },
           "prevention": {
@@ -190,6 +296,73 @@
               "Wear recommended personal protective equipment and respect greenhouse ventilation re-entry times."
             ]
           },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Snip off white-coated young shoots and distorted buds into a sealed bag without shaking spores around.",
+              "Move the rose pot to a brighter, breezy balcony or garden spot and avoid shady stale corners.",
+              "Keep pot soil evenly moist (never bone-dry) and pause strong nitrogen liquid feeds for a few weeks.",
+              "Give neighboring pots extra breathing room so evening humidity does not cling to tender new leaves."
+            ],
+            "cultural": [
+              "Isolate or mark heavily affected greenhouse benches and reduce excessive nitrogen feeding.",
+              "Improve air movement around the canopy by gently thinning overcrowded inner stems without shaking infected shoots indoors.",
+              "Prune heavily coated shoots and deformed flower buds directly into a sealed disposal bag.",
+              "Maintain steady root-zone moisture so drought-stressed roses do not suffer heavier infection.",
+              "Ensure bright morning sunlight and steady greenhouse ventilation to limit cool-night humidity spikes."
+            ],
+            "biological": [
+              {
+                "name": "Potassium bicarbonate",
+                "type": "Contact organic suppressant",
+                "frac_group": "NC",
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Acts as a contact organic suppressant on early-stage powdery mildew colonies when applied evenly over foliage and buds.",
+                "verification_source": "UC IPM: Powdery Mildew on Ornamentals (pn7493)"
+              },
+              {
+                "name": "Bacillus subtilis",
+                "type": "Bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Bio-fungicide option noted to suppress early surface mycelia when applied thoroughly according to label directions.",
+                "verification_source": "UC IPM: Powdery Mildew on Ornamentals (pn7493)"
+              },
+              {
+                "name": "Horticultural neem or mineral oils",
+                "type": "Botanical / Mineral oil",
+                "frac_group": "NC",
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Suppresses early surface mycelia; avoid applying above 30°C–32°C and never mix or spray near sulfur within restricted label intervals.",
+                "verification_source": "UC IPM / Clemson HGIC 2107"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Wettable sulfur",
+                "frac_group": "M2",
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Protectant and surface contact fungicide (confirm FRAC group on label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label personal protective equipment and greenhouse ventilation re-entry times",
+                "spray_conditions": "Apply during cooler morning or late afternoon hours; avoid temperatures above 30°C–32°C and never mix with oil sprays within restricted intervals",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM / Clemson HGIC 2107"
+              },
+              {
+                "active_ingredient": "Extension-recommended systemic or FRAC-rotated fungicides",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Not specified in source — confirm on product label",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label personal protective equipment and greenhouse ventilation re-entry times",
+                "spray_conditions": "Coat both upper and lower leaf surfaces and unopened buds during cooler hours; rotate FRAC groups consistently in protected cultivation",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM: Powdery Mildew on Ornamentals (pn7493)"
+              }
+            ]
+          },
           "prevention": {
             "watering_practices": "Keep soil moisture steady through morning root-zone irrigation; periodic midday water washing can physically dislodge surface spores on sunny days when foliage dries rapidly (avoid if black spot is also present).",
             "soil_management": "Use balanced slow-release or split fertilization; avoid heavy nitrogen flushes that encourage soft growth.",
@@ -293,6 +466,37 @@
               "Observe worker safety PPE and greenhouse re-entry intervals strictly."
             ]
           },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Snip off leaves with purple-red blotches and bag any fallen leaves from pot soil and tiles immediately.",
+              "Stop misting foliage completely and pour water slowly at the pot soil line in the morning.",
+              "Place affected pots separately in a bright, airy spot so cool night dampness does not settle on leaves.",
+              "Wipe pruning scissors clean with alcohol before touching healthy balcony or garden pots."
+            ],
+            "cultural": [
+              "Immediately lower greenhouse relative humidity below 85% using combined heating and venting before dusk.",
+              "Stop all overhead irrigation and remove standing moisture from floors and benches.",
+              "Isolate symptomatic beds immediately to limit airborne sporangia dispersal.",
+              "Remove and bag fallen leaves and heavily blotched stems promptly for disposal outside the growing area.",
+              "Prune back dark cane lesions well below visible discoloration using disinfected tools.",
+              "Increase horizontal airflow with fans, space pots wider, and avoid rapid sunset temperature drops that cause leaf condensation."
+            ],
+            "biological": [],
+            "chemical": [
+              {
+                "active_ingredient": "Targeted extension-recommended oomycete-specific fungicides",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Oomycete-active protectant (verify Peronospora sparsa listing and FRAC group on label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Observe worker safety PPE and greenhouse re-entry intervals strictly",
+                "spray_conditions": "Standard black-spot or powdery-mildew fungicides are ineffective against oomycetes; target lower leaf surfaces and tender shoots alongside immediate humidity control",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM: Rose Downy Mildew / CAES Fact Sheet"
+              }
+            ]
+          },
           "prevention": {
             "watering_practices": "Irrigate strictly in the morning at root level so greenhouses dry out long before nightfall.",
             "soil_management": "Maintain good floor drainage in greenhouses so pooled water does not elevate ambient humidity.",
@@ -391,6 +595,52 @@
             "precautions": [
               "Follow label temperature limits (especially for sulfur and oils) to prevent foliage burn.",
               "Wear recommended protective gear during spray mixing and application."
+            ]
+          },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Flip leaves over and pluck off any leaf showing bright orange powdery dots into a sealed trash bag.",
+              "Water only into the pot soil early in the morning so leaf undersides remain dry.",
+              "Clear away every fallen leaf around pot bases rather than tossing infected leaves into home compost.",
+              "Set pots in full morning sun with light air movement and trim crowded inner twigs."
+            ],
+            "cultural": [
+              "Remove leaves showing bright orange underside pustules as soon as spotted.",
+              "Discontinue overhead watering and irrigate early at the plant base so leaf undersides stay dry.",
+              "Collect and discard infected leaves and pruned stem lesions away from beds without composting.",
+              "Thin dense canes to improve airflow through lower and interior rose foliage."
+            ],
+            "biological": [
+              {
+                "name": "Sulfur-based organic protectants",
+                "type": "Mineral / Organic protectant",
+                "frac_group": "M2",
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Noted in extension references to suppress new rust spore germination preventively under cool-to-mild temperatures; follow label heat limits.",
+                "verification_source": "UC IPM Pest Notes: Roses (pn7465)"
+              },
+              {
+                "name": "Neem or horticultural oil protectants",
+                "type": "Botanical / Mineral oil",
+                "frac_group": "NC",
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Direct spray upward and downward onto leaf undersides ahead of cool, wet cycles while respecting product label temperature limits.",
+                "verification_source": "UC IPM / Clemson HGIC 2107"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Extension-recommended rust-targeted or multi-purpose rose fungicides",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Not specified in source — confirm on product label",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Wear recommended protective gear during mixing and application per label",
+                "spray_conditions": "Direct nozzles upward and downward to cover lower leaf surfaces thoroughly ahead of cool, moist weather; rotate FRAC groups",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM / Clemson HGIC 2107"
+              }
             ]
           },
           "prevention": {
@@ -493,6 +743,52 @@
             "precautions": [
               "Rotate different fungicide classes carefully because Botrytis cinerea rapidly develops single-site resistance.",
               "Observe all product label safety and harvest-interval guidelines."
+            ]
+          },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Cut off moldy buds, fading flowers, and brown petals into a sealed bag and clear fallen petals daily.",
+              "Never mist over open rose blooms; water gently at the pot soil surface in the morning.",
+              "Make clean angled snips just above an outward leaf bud so water does not pool on cut stem tips.",
+              "Move pots out of damp, crowded corners into open fresh air so buds and petals stay dry."
+            ],
+            "cultural": [
+              "Gently snip off moldy buds and decaying blooms directly into a sealed bag and discard fallen petals and debris daily.",
+              "Increase greenhouse ventilation immediately and avoid overhead misting over open flowers.",
+              "Deadhead fading blooms cleanly with slight-angled cuts above an outward-facing bud node so water does not pool on stub ends.",
+              "Maintain clean airflow around flower heads and avoid crowding cut stems in damp buckets."
+            ],
+            "biological": [
+              {
+                "name": "Bacillus subtilis",
+                "type": "Bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive microbial option noted in extension guides to protect susceptible rose blooms ahead of damp weather.",
+                "verification_source": "UC IPM / Cornell Cooperative Extension"
+              },
+              {
+                "name": "Gliocladium or Trichoderma bio-fungicides",
+                "type": "Microbial bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive beneficial fungal antagonists when labeled for gray mold protection ahead of humid periods.",
+                "verification_source": "Cornell Cooperative Extension"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Extension-recommended registered Botrytis-active fungicides",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Not specified in source — confirm on product label",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label protective equipment and harvest-interval guidelines",
+                "spray_conditions": "Apply preventively before tight buds show dense color during humid forecasts, paired with strict deadheading and venting; rotate FRAC groups due to rapid resistance risk",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "UC IPM / Cornell Cooperative Extension"
+              }
             ]
           },
           "prevention": {
@@ -685,6 +981,72 @@
               "Observe polyhouse re-entry intervals and protective gear guidance on product labels."
             ]
           },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Trim white flour-dusted outer leaves near the pot rim cleanly without shaking powder over nearby plants.",
+              "Place the gerbera pot in a bright, airy balcony or window spot away from stagnant corners.",
+              "Water potting mix steadily in the morning and pause high-nitrogen fertilizer feeds.",
+              "Gently clear crowded older outer leaves so fresh air flows around the center crown."
+            ],
+            "cultural": [
+              "Remove severely mildew-coated older leaves near the crown gently into a disposal bag without shaking inside the polyhouse.",
+              "Improve polyhouse side and ridge ventilation to break up stagnant humidity pockets.",
+              "Maintain steady drip irrigation and avoid excessive nitrogen in fertigation schedules.",
+              "Gently thin crowded older outer leaves to keep airflow moving through gerbera rosettes."
+            ],
+            "biological": [
+              {
+                "name": "Potassium bicarbonate",
+                "type": "Contact organic suppressant",
+                "frac_group": "NC",
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive option noted in protected floriculture guidance to suppress early powdery mildew development.",
+                "verification_source": "TNAU Agritech Portal / ICAR-DFR"
+              },
+              {
+                "name": "Bacillus subtilis",
+                "type": "Bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Microbial bio-fungicide noted for preventive suppression in protected gerbera beds.",
+                "verification_source": "ICAR-Directorate of Floricultural Research (DFR)"
+              },
+              {
+                "name": "Neem or horticultural oils",
+                "type": "Botanical / Horticultural oil",
+                "frac_group": "NC",
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "May assist early suppression when applied per label outside hot peak sunlight hours; avoid combining with sulfur sprays.",
+                "verification_source": "TNAU Agritech Portal"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Wettable sulfur",
+                "frac_group": "M2",
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Protectant and surface contact fungicide (confirm FRAC group on label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Observe polyhouse re-entry intervals and protective gear listed on label",
+                "spray_conditions": "Apply during cooler morning or evening hours covering both leaf surfaces; avoid temperatures above 30°C or combining with oil sprays",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR-DFR / TNAU Agritech Portal"
+              },
+              {
+                "active_ingredient": "Extension-recommended systemic fungicides labeled for ornamental powdery mildew",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Not specified in source — confirm on product label",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Observe polyhouse re-entry intervals and protective gear listed on label",
+                "spray_conditions": "Use at early symptom onset with thorough rosette coverage during cooler hours; rotate FRAC fungicide classes",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR-DFR / TNAU Agritech Portal"
+              }
+            ]
+          },
           "prevention": {
             "watering_practices": "Use precision drip irrigation directly to the root zone; avoid splashing foliage.",
             "soil_management": "Provide balanced potassium-calcium nutrition and avoid heavy nitrogen surges.",
@@ -786,6 +1148,53 @@
             "precautions": [
               "Test sprays on a small number of blooms first if label warns of petal spotting on sensitive cultivars.",
               "Never repeat the same single-site Botrytis fungicide continuously."
+            ]
+          },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Pinch off spotted petals, moldy buds, and rotting lower leaves straight into a sealed trash bag.",
+              "Pull fading flower stalks cleanly from the base instead of leaving short wet stubs that rot.",
+              "Avoid misting flowers and pour water slowly near the pot rim early in the morning.",
+              "Empty standing water from pot saucers and place pots where morning breezes dry blooms fast."
+            ],
+            "cultural": [
+              "Harvest and bag all infected flower heads, spotted buds, and rotting lower leaves immediately outside the polyhouse.",
+              "Pull spent flower stalks cleanly from the crown rather than leaving stub ends that rot.",
+              "Open polyhouse vents and run circulation fans to bring relative humidity below 85% and check roofs for condensation drips.",
+              "Trim yellowing older basal leaves to improve under-canopy airflow.",
+              "Schedule drip irrigation early in the morning so raised bed surfaces dry well before evening."
+            ],
+            "biological": [
+              {
+                "name": "Trichoderma bio-fungicides",
+                "type": "Microbial bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive applications when labeled for gray mold can reduce spore colonization on susceptible gerbera blooms.",
+                "verification_source": "ICAR-DFR / Penn State Extension"
+              },
+              {
+                "name": "Bacillus subtilis",
+                "type": "Bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive bio-fungicide option noted ahead of humid monsoon or winter fog cycles.",
+                "verification_source": "Penn State Extension"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Extension-approved Botrytis protectant or combination fungicides",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Not specified in source — confirm on product label",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label PPE, harvest intervals, and cultivar petal-safety warnings",
+                "spray_conditions": "Direct gently over emerging buds and lower crowns before humid spells alongside sanitation and venting; small-plot test sensitive petal colors first and rotate FRAC classes",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR-DFR / Penn State Extension"
+              }
             ]
           },
           "prevention": {
@@ -892,6 +1301,77 @@
               "Follow all PPE, soil-drench safety, and disposal regulations on product labels."
             ]
           },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Stop watering soggy pots right away, empty pot saucers, and check that bottom drainage holes are open.",
+              "If the base crown is dark and mushy and leaves have collapsed, discard the plant and wet mix in a sealed bag.",
+              "Wash pots, saucers, and tools well with soap before touching healthy plants, and never reuse wet old potting mix.",
+              "Keep surviving plant crowns sitting slightly above the mix surface so water drains away from the center."
+            ],
+            "cultural": [
+              "Stop irrigation to affected beds immediately, fix clogged or flooding drip emitters, and inspect bed drainage.",
+              "Rogue out wilted dark-crowned plants with surrounding soil into a sealed bucket so zoospores do not wash into adjacent healthy crowns.",
+              "Clean and disinfect trowels, boots, and drip stakes before touching healthy beds.",
+              "Keep surviving gerbera crowns slightly elevated (1–2 cm proud) above bed surfaces and shorten irrigation pulses.",
+              "Never reuse substrate or runoff from infected beds without proper sterilization."
+            ],
+            "biological": [
+              {
+                "name": "Trichoderma viride",
+                "type": "Beneficial antagonistic fungus",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive pre-planting or healthy-neighbor bio-priming around unaffected crowns; do not mix simultaneously with incompatible chemical fungicides.",
+                "verification_source": "TNAU Agritech Portal / ICAR Floriculture Guidelines"
+              },
+              {
+                "name": "Pseudomonas fluorescens",
+                "type": "Beneficial antagonistic bacteria",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive root-zone biocontrol noted for clean or healthy bordering beds; avoid simultaneous tank-mixing with incompatible chemical drenches.",
+                "verification_source": "TNAU Agritech Portal / ICAR Floriculture Guidelines"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Fosetyl-aluminium",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Targeted oomycete-active soil drench (confirm FRAC group on label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow all PPE, soil-drench safety, and disposal instructions on product label",
+                "spray_conditions": "Apply around root zones of adjacent non-symptomatic plants in early outbreaks only after fixing bed drainage and excess water",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR Floriculture Guidelines / TNAU Agritech Portal"
+              },
+              {
+                "active_ingredient": "Copper oxychloride",
+                "frac_group": "M1",
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Protectant copper soil drench (confirm FRAC group on label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow all PPE, soil-drench safety, and disposal instructions on product label",
+                "spray_conditions": "Use strictly on label-registered ornamentals around bordering healthy crowns after drainage correction",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR Floriculture Guidelines / TNAU Agritech Portal"
+              },
+              {
+                "active_ingredient": "Metalaxyl-based formulations",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Targeted oomycete fungicide (confirm FRAC group and resistance guidance on label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow all PPE, soil-drench safety, and disposal instructions on product label",
+                "spray_conditions": "Apply preventively to adjacent non-symptomatic plants in well-drained beds; rotate active groups to prevent resistance",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR / UC IPM (pn74133)"
+              }
+            ]
+          },
           "prevention": {
             "watering_practices": "Use short, scheduled drip pulses tailored to substrate moisture rather than heavy soaking.",
             "soil_management": "Construct raised beds (30–40 cm high) with porous, well-aerated growing media (e.g., well-draining red soil/cocopeat/perlite or composted media).",
@@ -990,6 +1470,64 @@
             ],
             "precautions": [
               "Follow product label precautions, worker re-entry intervals, and FRAC rotation recommendations."
+            ]
+          },
+          "treatments_catalog": {
+            "home_cultural": [
+              "Clip off older spotted leaves and clear fallen brown leaves from the pot surface into a closed bag.",
+              "Water only the potting mix in the morning — never splash water over center leaves or flowers.",
+              "Avoid handling or trimming plants while leaves are wet, and wipe scissors clean between pots.",
+              "Space pots apart slightly in bright, breezy air so damp leaves dry quickly."
+            ],
+            "cultural": [
+              "Pick off spotted older leaves promptly and clear fallen leaves from beds for disposal outside the production house.",
+              "Switch away from overhead sprinklers to root-zone drip irrigation so foliage stays dry.",
+              "Avoid working among plants when foliage is wet and sanitize shears between beds.",
+              "Improve horizontal airflow, reduce excess shade humidity, and maintain balanced nutrition."
+            ],
+            "biological": [
+              {
+                "name": "Bacillus subtilis",
+                "type": "Bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive foliar option noted alongside strict leaf-wetness reduction to limit early spot spread.",
+                "verification_source": "ICAR Floriculture Leaf Spot Guidelines"
+              },
+              {
+                "name": "Trichoderma foliar formulations",
+                "type": "Microbial bio-fungicide",
+                "frac_group": null,
+                "label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "notes": "Preventive biocontrol spray noted when paired with sanitation and drip irrigation.",
+                "verification_source": "TNAU Agritech Portal / ICAR Compendium"
+              }
+            ],
+            "chemical": [
+              {
+                "active_ingredient": "Mancozeb",
+                "frac_group": "M3",
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Broad-spectrum protectant fungicide (confirm FRAC group on label)",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label precautions, PPE, and worker re-entry intervals",
+                "spray_conditions": "Verify registration for gerbera/ornamentals on label; coat upper and lower leaf surfaces evenly while avoiding unnecessary repeat sprays",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR / TNAU Agritech Portal"
+              },
+              {
+                "active_ingredient": "Extension-recommended triazole or combination fungicides",
+                "frac_group": null,
+                "formulation": "Not specified in source — confirm on product label",
+                "mode_of_action": "Not specified in source — confirm on product label",
+                "cibrc_label_status": "Verify crop-specific label claim on ppqs.gov.in or product pack",
+                "rotation_group": "Not specified in source — confirm on product label",
+                "ppe_required": "Follow product label precautions, PPE, and worker re-entry intervals",
+                "spray_conditions": "Apply at early spotting if extension guidance advises and label covers ornamental leaf spots; rotate FRAC groups across sprays",
+                "dosage_note": "Follow registered product label and confirm with local KVK or horticulture officer",
+                "verification_source": "ICAR / TNAU Agritech Portal"
+              }
             ]
           },
           "prevention": {

@@ -381,3 +381,124 @@ export async function translateDiseaseReport({ reportId, language, report }) {
 
   return data
 }
+
+export async function fetchTreatmentPlan(reportId) {
+  try {
+    const response = await fetch(
+      buildUrl(`/api/treatment/plan/${encodeURIComponent(reportId)}`),
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to load treatment plan.',
+        { code: data?.error_code || 'TREATMENT_PLAN_LOAD_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while loading treatment plan.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function startTreatmentPlan({
+  reportId,
+  flower,
+  diseaseName,
+  setupType = 'polyhouse',
+  spreadLevel = 'spreading',
+  repeatIntervalDays = 7,
+}) {
+  try {
+    const response = await fetch(buildUrl('/api/treatment/plan'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        report_id: reportId,
+        flower,
+        disease_name: diseaseName,
+        setup_type: setupType,
+        spread_level: spreadLevel,
+        repeat_interval_days: repeatIntervalDays,
+      }),
+    })
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to start treatment plan.',
+        { code: data?.error_code || 'TREATMENT_PLAN_CREATE_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while starting treatment plan.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function logTreatmentStep({
+  reportId,
+  actionTier,
+  itemName,
+  fracGroup = null,
+  performedAt = null,
+  notes = '',
+}) {
+  try {
+    const response = await fetch(buildUrl('/api/treatment/log'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        report_id: reportId,
+        action_tier: actionTier,
+        item_name: itemName,
+        frac_group: fracGroup || undefined,
+        performed_at: performedAt || undefined,
+        notes: notes || '',
+      }),
+    })
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to log treatment action.',
+        { code: data?.error_code || 'TREATMENT_LOG_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while saving treatment log.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function deleteTreatmentLog(logId) {
+  try {
+    const response = await fetch(
+      buildUrl(`/api/treatment/log/${encodeURIComponent(logId)}`),
+      { method: 'DELETE' },
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to undo treatment log entry.',
+        { code: data?.error_code || 'TREATMENT_LOG_DELETE_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while removing treatment log entry.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}

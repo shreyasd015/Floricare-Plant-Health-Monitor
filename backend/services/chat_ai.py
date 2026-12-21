@@ -118,11 +118,13 @@ class FloriCareChatService:
         disease_name: str,
         detection_context: dict[str, Any] | None,
         language: str = "en",
+        latest_spray_log: dict[str, Any] | None = None,
     ) -> str:
         matched = self._catalog.get_disease(disease_name, flower_name=flower)
         verified_block = ""
         if matched:
             _, profile = matched
+            is_healthy_profile = (profile.get("category") or "").lower() == "healthy"
             verified_summary = {
                 "flower": flower,
                 "disease": profile.get("name"),
@@ -134,6 +136,14 @@ class FloriCareChatService:
                 "symptoms": profile.get("symptoms"),
                 "causes": profile.get("causes"),
                 "treatment": profile.get("treatment"),
+                "treatments_catalog": (
+                    None if is_healthy_profile else profile.get("treatments_catalog")
+                ),
+                "official_indian_portals": (
+                    []
+                    if is_healthy_profile
+                    else self._catalog.get_official_indian_portals()
+                ),
                 "prevention": profile.get("prevention"),
                 "additional_info": profile.get("additional_info"),
                 "references": profile.get("references"),
@@ -165,6 +175,13 @@ class FloriCareChatService:
                     + json.dumps(safe_ctx, ensure_ascii=False)
                 )
 
+        spray_block = ""
+        if latest_spray_log:
+            spray_block = (
+                "\nLatest Logged Treatment Step for This Scan:\n"
+                + json.dumps(latest_spray_log, ensure_ascii=False)
+            )
+
         lang_code = (language or "en").strip().lower()
         lang_label = CHAT_LANGUAGE_LABELS.get(lang_code, "English")
         script_names = {
@@ -188,14 +205,15 @@ class FloriCareChatService:
             "1. Answer clearly in concise, point-wise Markdown (short bullet points and bold headings when helpful).\n"
             "2. Anchor your guidance to the verified pathology reference and preliminary detection context below. "
             "Treat photo-based detection as a preliminary visual assessment—never claim laboratory certainty.\n"
-            "3. Never invent chemical/pesticide dosages, mixing ratios, or spray schedules; instead tell growers "
-            "to follow the registered product label, FRAC rotation guidance, and local agricultural extension / ICAR recommendations.\n"
+            "3. Anchor all home/pot (`home_cultural`), farm/garden (`cultural`), biological, and chemical treatment guidance strictly to the curated `treatments_catalog` entries, their reference `frac_group` codes (for resistance rotation), latest logged spray (if provided), and official portals below. "
+            "Never invent pesticide brand names, new active ingredients, numeric dosages (ml/L or g/L), tank mixes, or pre-harvest intervals; always tell growers to follow the registered product label and confirm with your local KVK or call KCC 1800-180-1551.\n"
             "4. Remember details the user shares earlier in this conversation (such as pot vs. field/polyhouse, "
             "watering habits, weather, or location) and tailor follow-up answers accordingly.\n"
             "5. If the user asks unrelated off-topic questions (not about Rose, Gerbera, plant health, or cultivation), "
             "politely redirect them back to plant care for their detected crop.\n"
             f"{language_rule}"
             f"{ctx_block}"
+            f"{spray_block}"
             f"{verified_block}"
         )
 
@@ -273,6 +291,7 @@ class FloriCareChatService:
         history_messages: list[dict[str, Any]],
         user_message: str,
         language: str = "en",
+        latest_spray_log: dict[str, Any] | None = None,
     ) -> str:
         client = self._get_client()
         system_instruction = self._build_system_instruction(
@@ -280,6 +299,7 @@ class FloriCareChatService:
             disease_name=disease_name,
             detection_context=detection_context,
             language=language,
+            latest_spray_log=latest_spray_log,
         )
         steps = self._build_interaction_steps(history_messages, user_message)
         active_model = self.model_name

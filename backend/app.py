@@ -112,10 +112,12 @@ def _build_disease_payload(
     detection_source: str | None = None,
     report_id: str | None = None,
     analyzed_at: str | None = None,
+    official_indian_portals: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     is_healthy = (disease.get("category") or "").lower() == "healthy"
     treatment_details = disease.get("treatment", {})
     prevention_details = disease.get("prevention", {})
+    raw_catalog = None if is_healthy else disease.get("treatments_catalog")
 
     if model_severity and model_severity != "Uncertain":
         severity_value = model_severity
@@ -150,6 +152,8 @@ def _build_disease_payload(
         "causes": disease.get("causes", []),
         "treatment": _flatten_treatment(treatment_details),
         "treatment_details": treatment_details,
+        "treatments_catalog": raw_catalog,
+        "official_indian_portals": [] if is_healthy else (official_indian_portals or []),
         "prevention": _flatten_prevention(prevention_details),
         "prevention_details": prevention_details,
         "severity": severity_value,
@@ -373,6 +377,7 @@ def _handle_gemini_prediction(
         ai_observations=ai_observations,
         preliminary_disclaimer=PRELIMINARY_DISCLAIMER,
         detection_source=f"Google Gemini Vision ({active_vision.model_name})",
+        official_indian_portals=active_catalog.get_official_indian_portals(),
     )
     return jsonify(payload)
 
@@ -677,6 +682,7 @@ def create_app(
             disease=disease_entry,
             confidence=None,
             flower_identified_by_model=False,
+            official_indian_portals=active_catalog.get_official_indian_portals(),
         )
         return jsonify(payload)
 
@@ -1096,15 +1102,26 @@ def create_app(
         if language not in SUPPORTED_LANGUAGES:
             language = "en"
 
+        latest_spray_log = None
+        report_id_ctx = str((detection_context or {}).get("report_id") or "").strip()
+        if report_id_ctx:
+            try:
+                latest_spray_log = active_chat_db.get_latest_treatment_log(report_id_ctx)
+            except ChatDatabaseError:
+                latest_spray_log = None
+
         try:
-            reply_text = active_chat_ai.generate_reply(
-                flower=flower_name,
-                disease_name=disease_name,
-                detection_context=detection_context,
-                history_messages=history_messages,
-                user_message=user_message,
-                language=language,
-            )
+            chat_kwargs = {
+                "flower": flower_name,
+                "disease_name": disease_name,
+                "detection_context": detection_context,
+                "history_messages": history_messages,
+                "user_message": user_message,
+                "language": language,
+            }
+            if latest_spray_log is not None:
+                chat_kwargs["latest_spray_log"] = latest_spray_log
+            reply_text = active_chat_ai.generate_reply(**chat_kwargs)
         except (
             VisionNotConfiguredError,
             VisionRateLimitError,
@@ -1245,6 +1262,195 @@ def create_app(
 
         return jsonify({"success": True, **saved, "items": items})
 
+    @app.post("/api/treatment/plan")
+    def create_treatment_plan():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_JSON",
+                        "message": "Request body must be valid JSON.",
+                    }
+                ),
+                400,
+            )
+
+        report_id = str(payload.get("report_id") or "").strip()
+        flower_raw = str(payload.get("flower") or "").strip()
+        disease_name = str(payload.get("disease_name") or "").strip()
+        setup_type = str(payload.get("setup_type") or "polyhouse").strip()
+        spread_level = str(payload.get("spread_level") or "spreading").strip()
+        try:
+            repeat_days = int(payload.get("repeat_interval_days") or 7)
+        except (TypeError, ValueError):
+            repeat_days = 7
+
+        if not report_id or len(report_id) > 128 or not flower_raw or not disease_name:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_TREATMENT_PLAN",
+                        "message": "report_id, flower, and disease_name are required.",
+                    }
+                ),
+                400,
+            )
+
+        try:
+            bundle = active_chat_db.create_or_resume_treatment_plan(
+                report_id=report_id,
+                flower=flower_raw,
+                disease_name=disease_name,
+                setup_type=setup_type,
+                spread_level=spread_level,
+                repeat_interval_days=repeat_days,
+            )
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to save treatment plan.",
+                    }
+                ),
+                500,
+            )
+
+        return jsonify({"success": True, **bundle})
+
+    @app.get("/api/treatment/plan/<report_id>")
+    def get_treatment_plan(report_id: str):
+        clean_id = (report_id or "").strip()
+        if not clean_id or len(clean_id) > 128:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_REPORT_ID",
+                        "message": "Invalid report identifier.",
+                    }
+                ),
+                400,
+            )
+        try:
+            bundle = active_chat_db.get_treatment_plan_by_report(clean_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to load treatment plan.",
+                    }
+                ),
+                500,
+            )
+        if bundle is None:
+            return jsonify(
+                {
+                    "success": True,
+                    "plan": None,
+                    "logs": [],
+                    "last_chemical_frac": None,
+                }
+            )
+        return jsonify({"success": True, **bundle})
+
+    @app.post("/api/treatment/log")
+    def add_treatment_log_entry():
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_JSON",
+                        "message": "Request body must be valid JSON.",
+                    }
+                ),
+                400,
+            )
+
+        report_id = str(payload.get("report_id") or "").strip()
+        action_tier = str(payload.get("action_tier") or "").strip().lower()
+        item_name = str(payload.get("item_name") or "").strip()
+        frac_group = payload.get("frac_group")
+        performed_at = str(payload.get("performed_at") or "").strip() or None
+        notes = str(payload.get("notes") or "").strip()
+
+        if (
+            not report_id
+            or len(report_id) > 128
+            or action_tier not in {"cultural", "biological", "chemical"}
+            or not item_name
+        ):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_TREATMENT_LOG",
+                        "message": "report_id, valid action_tier, and item_name are required.",
+                    }
+                ),
+                400,
+            )
+
+        try:
+            result_bundle = active_chat_db.add_treatment_log(
+                report_id=report_id,
+                action_tier=action_tier,
+                item_name=item_name,
+                frac_group=str(frac_group).strip() if frac_group else None,
+                performed_at=performed_at,
+                notes=notes,
+            )
+        except ChatDatabaseError as exc:
+            status = 404 if "No active treatment plan" in str(exc) else 500
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "PLAN_NOT_FOUND" if status == 404 else "DATABASE_ERROR",
+                        "message": str(exc),
+                    }
+                ),
+                status,
+            )
+
+        return jsonify({"success": True, **result_bundle})
+
+    @app.delete("/api/treatment/log/<int:log_id>")
+    def delete_treatment_log_entry(log_id: int):
+        try:
+            result_bundle = active_chat_db.delete_treatment_log(log_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to undo treatment log entry.",
+                    }
+                ),
+                500,
+            )
+        if result_bundle is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "LOG_NOT_FOUND",
+                        "message": "Treatment log entry was not found.",
+                    }
+                ),
+                404,
+            )
+        return jsonify({"success": True, **result_bundle})
+
     @app.post("/api/disease/translate")
     def translate_disease_report():
         payload = request.get_json(silent=True)
@@ -1341,6 +1547,30 @@ def create_app(
                         }
                     )
 
+            orig_portals = src_report.get("official_indian_portals") or []
+            trans_portals = translated_fields.get("official_indian_portals")
+            merged_portals = []
+            if isinstance(orig_portals, list):
+                for idx, orig in enumerate(orig_portals):
+                    if not isinstance(orig, dict):
+                        continue
+                    t_portal = (
+                        trans_portals[idx]
+                        if isinstance(trans_portals, list)
+                        and idx < len(trans_portals)
+                        and isinstance(trans_portals[idx], dict)
+                        else {}
+                    )
+                    merged_portals.append(
+                        {
+                            "id": orig.get("id", ""),
+                            "title": t_portal.get("title") or orig.get("title", ""),
+                            "description": t_portal.get("description")
+                            or orig.get("description", ""),
+                            "url": orig.get("url", ""),
+                        }
+                    )
+
             return {
                 **src_report,
                 **translated_fields,
@@ -1352,6 +1582,7 @@ def create_app(
                 or src_report.get("scientific_name"),
                 "confidence": src_report.get("confidence"),
                 "references": merged_refs,
+                "official_indian_portals": merged_portals,
                 "severity": src_report.get("severity"),
                 "severity_source": src_report.get("severity_source"),
                 "analyzed_at": src_report.get("analyzed_at"),

@@ -62,6 +62,8 @@ TRANSLATABLE_REPORT_KEYS = (
     "symptoms",
     "causes",
     "treatment_details",
+    "treatments_catalog",
+    "official_indian_portals",
     "prevention_details",
     "additional_info",
     "ai_observations",
@@ -163,6 +165,26 @@ class ReportTranslatorService:
                 ]
                 if cleaned_refs:
                     subset[key] = cleaned_refs
+            elif key == "official_indian_portals" and isinstance(val, list):
+                cleaned_portals = [
+                    {
+                        k: portal.get(k, "")
+                        for k in ("title", "description")
+                        if isinstance(portal.get(k), str) and portal.get(k, "").strip()
+                    }
+                    for portal in val
+                    if isinstance(portal, dict)
+                ]
+                if cleaned_portals:
+                    subset[key] = cleaned_portals
+            elif key == "treatments_catalog" and isinstance(val, dict):
+                cat_subset = {
+                    k: val[k]
+                    for k in ("cultural", "biological", "chemical")
+                    if k in val and isinstance(val[k], list)
+                }
+                if cat_subset:
+                    subset[key] = cat_subset
             elif key == "ai_observations" and isinstance(val, dict):
                 obs_subset = {
                     k: v
@@ -279,7 +301,7 @@ class ReportTranslatorService:
         leaks: dict[str, str] = {}
         if isinstance(payload, dict):
             for key, val in payload.items():
-                if key == "url":
+                if key in {"url", "id", "frac_group"}:
                     continue
                 path = f"{_prefix}.{key}" if _prefix else str(key)
                 leaks.update(
@@ -456,7 +478,7 @@ class ReportTranslatorService:
             "1. Return ONLY a valid JSON object with the exact same flat keys.\n"
             "2. Remove all English parenthetical glosses (for example, remove '(Powdery Mildew)' or '(Red Flags)').\n"
             "3. Fix any corrupted mixed-script words cleanly into proper native wording.\n"
-            f"4. Transliterate every Latin plant/pathogen name or acronym (such as FRAC, ICAR, TNAU, Bacillus subtilis) into {script_name} script.\n"
+            f"4. Transliterate every Latin plant/pathogen name, website domain, or acronym (such as FRAC, ICAR, TNAU, CIB&RC, ppqs.gov.in, PPE, KVK, KCC, Bacillus subtilis) into {script_name} script or everyday wording.\n"
             "5. Leave ZERO A-Z or a-z Latin letters anywhere in any value."
         )
         cleanup_prompt = (
@@ -508,10 +530,10 @@ class ReportTranslatorService:
             f"You are an accurate agricultural translator translating a plant health JSON object "
             f"from English into natural, everyday {lang_label} for flower farmers.\n"
             "Strict Script Rules:\n"
-            "1. Return ONLY a single valid JSON object preserving the EXACT same JSON keys, nested structure, and array lengths.\n"
+            "1. Return ONLY a single valid JSON object preserving the EXACT same JSON keys (including `treatments_catalog.home_cultural` and `treatments_catalog.cultural`), nested structure, and array lengths.\n"
             f"2. Translate EVERY user-visible string value purely into {lang_label} using ONLY {script_name} script.\n"
             "3. NEVER add English glosses or translations in parentheses (for example, never write '(Powdery Mildew)', '(Petioles)', '(Red Flags)', or '(Bacillus subtilis)').\n"
-            f"4. NEVER leave Latin botanical/pathogen names (such as 'Rosa × hybrida', 'Gerbera jamesonii', 'Diplocarpon rosae', 'Botrytis cinerea', 'Erysiphe cichoracearum', 'Podosphaera xanthii') or English acronyms ('FRAC', 'ICAR', 'DFR', 'TNAU', 'KVK', 'AI', 'FloriCare') in A-Z letters — transliterate them phonetically into {script_name} script or express them naturally.\n"
+            f"4. NEVER leave Latin botanical/pathogen names (such as 'Rosa × hybrida', 'Gerbera jamesonii', 'Diplocarpon rosae', 'Botrytis cinerea', 'Erysiphe cichoracearum', 'Podosphaera xanthii'), domain names ('ppqs.gov.in', 'icardfr.in', 'iihr.res.in'), or English acronyms ('CIB&RC', 'FRAC', 'ICAR', 'DFR', 'IIHR', 'TNAU', 'PPE', 'KVK', 'KCC', 'AI', 'FloriCare') in A-Z letters — transliterate them phonetically into {script_name} script or express them naturally. Keep exact short FRAC codes inside `frac_group` fields (such as 'M1', 'M2', 'M3', 'NC') unchanged.\n"
             "5. Keep digits (0-9) and '°C'/'%' intact, and never mix Latin letters inside native words.\n"
             "6. Never add, invent, or alter pesticide dosages or recommendations. Output valid JSON only."
         )

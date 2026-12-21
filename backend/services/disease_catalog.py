@@ -31,6 +31,10 @@ class DiseaseCatalog:
     def supported_flowers(self) -> list[str]:
         return list(self._flowers.keys())
 
+    def get_official_indian_portals(self) -> list[dict[str, Any]]:
+        portals = self._payload.get("official_indian_portals") or []
+        return [dict(item) for item in portals if isinstance(item, dict)]
+
     def get_flower_metadata(self, flower_name: str) -> dict[str, Any] | None:
         key = _normalize_key(flower_name)
         return self._flowers.get(key)

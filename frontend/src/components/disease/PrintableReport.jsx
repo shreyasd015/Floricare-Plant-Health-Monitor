@@ -25,13 +25,23 @@ export default function PrintableReport({
   labels,
   checklistBuckets,
   checkedMap,
+  treatmentFilter = 'all',
+  audience = 'home',
+  resolvedPortals = [],
+  treatmentLogs = [],
   showSeverityClarifyNote = false,
 }) {
   const { languages, locale, t } = useLanguage()
+  const isHomeAudience = audience === 'home'
   const langMeta =
     languages.find((item) => item.code === language) || languages[0]
   const isHealthy = isHealthyReport(result, englishResult)
   const overview = result.overview_details || {}
+  const treatmentsCatalog = result.treatments_catalog || null
+  const officialPortals =
+    result.official_indian_portals?.length > 0
+      ? result.official_indian_portals
+      : englishResult?.official_indian_portals || []
   const prevention = result.prevention_details || {}
   const additional = result.additional_info || {}
   const aiObs = result.ai_observations || {}
@@ -51,6 +61,23 @@ export default function PrintableReport({
     language === 'en'
       ? englishResult?.scientific_name || ''
       : (flowerKey ? t(`flowers.${flowerKey}.scientificName`) : '') || ''
+
+  const printPortals =
+    resolvedPortals.length > 0
+      ? resolvedPortals
+      : officialPortals.length > 0
+        ? officialPortals
+        : labels.treatment.defaultPortals || []
+
+  const printCulturalSteps =
+    isHomeAudience && treatmentsCatalog?.home_cultural?.length > 0
+      ? treatmentsCatalog.home_cultural
+      : treatmentsCatalog?.cultural || []
+
+  const activePrintScript =
+    isHomeAudience && typeof labels.treatment.playbook.nurseryScriptTemplate === 'function'
+      ? labels.treatment.playbook.nurseryScriptTemplate(flowerDisplay, result.disease)
+      : labels.treatment.playbook.shopScriptTemplate(flowerDisplay, result.disease)
 
   const bucketLabels = isHealthy
     ? labels.healthyChecklistBuckets
@@ -208,35 +235,156 @@ export default function PrintableReport({
           )}
         </>
       ) : (
-        <section className="print-report__section">
-          <h2>{labels.printVerifiedGuidance}</h2>
-          <p>{overview.what_is_it || result.description}</p>
-          {overview.spread_mechanism && (
-            <p>
-              <strong>{labels.printSpread}</strong> {overview.spread_mechanism}
-            </p>
-          )}
-          {result.causes?.length > 0 && (
-            <div className="print-report__cols">
-              <div>
-                <h3>{labels.tabs.symptoms}</h3>
-                <ul>
-                  {(result.symptoms || []).map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+        <>
+          <section className="print-report__section">
+            <h2>{labels.printVerifiedGuidance}</h2>
+            <p>{overview.what_is_it || result.description}</p>
+            {overview.spread_mechanism && (
+              <p>
+                <strong>{labels.printSpread}</strong> {overview.spread_mechanism}
+              </p>
+            )}
+            {result.causes?.length > 0 && (
+              <div className="print-report__cols">
+                <div>
+                  <h3>{labels.tabs.symptoms}</h3>
+                  <ul>
+                    {(result.symptoms || []).map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h3>{labels.printCauses}</h3>
+                  <ul>
+                    {result.causes.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-              <div>
-                <h3>{labels.printCauses}</h3>
-                <ul>
-                  {result.causes.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+            )}
+          </section>
+
+          {treatmentsCatalog && (
+            <section className="print-report__section print-treatment-ladder">
+              <h2>{labels.tabs.treatment}</h2>
+              <p className="print-report__filter-note">
+                {treatmentFilter === 'organic'
+                  ? labels.treatment.printFilterOrganic
+                  : labels.treatment.printFilterAll}{' '}
+                · {labels.treatment.printSetupLabel}:{' '}
+                {isHomeAudience
+                  ? labels.treatment.playbook.audienceHome
+                  : labels.treatment.playbook.audienceFarm}
+              </p>
+
+              {printCulturalSteps.length > 0 && (
+                <div className="print-treatment-tier">
+                  <h3>{labels.treatment.playbook.actionsTitle}</h3>
+                  <ul>
+                    {printCulturalSteps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="print-treatment-tier">
+                <h3>{labels.treatment.playbook.bioTitle}</h3>
+                <p className="print-report__filter-note">
+                  {isHomeAudience
+                    ? labels.treatment.playbook.step2UsageTipHome
+                    : labels.treatment.playbook.step2UsageTipFarm}
+                </p>
+                {(treatmentsCatalog.biological || []).length > 0 ? (
+                  <>
+                    <ul>
+                      {treatmentsCatalog.biological.map((bio) => (
+                        <li key={bio.name}>
+                          <strong>{bio.name}</strong>
+                          {bio.type ? ` (${bio.type})` : ''}: {bio.notes}
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="print-report__filter-note">
+                      {labels.treatment.playbook.bioSharedMixWarning}
+                    </p>
+                    <p className="print-report__filter-note">
+                      <strong>{labels.treatment.playbook.bioScriptTitle}:</strong>{' '}
+                      {labels.treatment.playbook.bioScriptTemplate(
+                        flowerDisplay,
+                        result.disease,
+                        treatmentsCatalog.biological.map((b) => b.name).join(', '),
+                      )}
+                    </p>
+                  </>
+                ) : (
+                  <p>{labels.treatment.tier2Empty}</p>
+                )}
               </div>
-            </div>
+
+              {treatmentFilter === 'all' && (
+                <div className="print-treatment-tier">
+                  <h3>{labels.treatment.playbook.spreadingTitle}</h3>
+                  {(treatmentsCatalog.chemical || []).length > 0 ? (
+                    <div className="print-chem-cards">
+                      {treatmentsCatalog.chemical.map((chem) => (
+                        <div
+                          key={chem.active_ingredient}
+                          className="print-chem-card"
+                        >
+                          <div className="print-chem-card__head">
+                            <strong>
+                              {isHomeAudience
+                                ? labels.treatment.playbook.step3OptionHeadingHome
+                                : labels.treatment.playbook.step3OptionHeadingFarm}
+                            </strong>
+                          </div>
+                          <p>{chem.active_ingredient}</p>
+                          <p>{labels.treatment.playbook.spreadingShortLine}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p>{labels.treatment.tier3Empty}</p>
+                  )}
+                  <p className="print-report__filter-note">
+                    <strong>
+                      {isHomeAudience
+                        ? labels.treatment.playbook.nurseryScriptHeading
+                        : labels.treatment.playbook.shopScriptTitle}
+                      :
+                    </strong>{' '}
+                    {activePrintScript}
+                  </p>
+                  <p className="print-tier3-safety">
+                    {labels.treatment.playbook.safeGlovesTitle} ({labels.treatment.playbook.safeGlovesSubSimple}) ·{' '}
+                    {labels.treatment.playbook.safeCoolTitle} ({labels.treatment.playbook.safeCoolSub}) ·{' '}
+                    {labels.treatment.playbook.safeDryTitle} ({labels.treatment.playbook.safeDrySub}) ·{' '}
+                    {labels.treatment.playbook.safePackTitle} ({labels.treatment.playbook.safePackSubSimple}) ·{' '}
+                    <strong>{labels.treatment.step3KccBtn}</strong>
+                  </p>
+                </div>
+              )}
+
+              {treatmentLogs.length > 0 && (
+                <div className="print-treatment-tier">
+                  <h3>{labels.treatment.printLogsHeading}</h3>
+                  <ul>
+                    {treatmentLogs.map((log) => (
+                      <li key={log.id}>
+                        <strong>{log.performed_at}</strong> — {log.item_name}
+                        {log.frac_group ? ` [${log.frac_group}]` : ''}
+                        {log.notes ? ` (${log.notes})` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
           )}
-        </section>
+        </>
       )}
 
       <section className="print-report__section">
@@ -298,6 +446,20 @@ export default function PrintableReport({
           </ul>
         ) : (
           <p>{labels.missingRefPlaceholder}</p>
+        )}
+
+        {printPortals.length > 0 && (
+          <div className="print-treatment-tier">
+            <h3>{labels.treatment.portalsHeading}</h3>
+            <ul>
+              {printPortals.map((portal) => (
+                <li key={portal.id || portal.url}>
+                  <strong>{portal.title}</strong>
+                  {portal.description ? ` — ${portal.description}` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 

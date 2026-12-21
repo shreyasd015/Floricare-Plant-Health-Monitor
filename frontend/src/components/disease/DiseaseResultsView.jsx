@@ -8,8 +8,12 @@ import {
   isPlaceholderScientificName,
 } from '../../data/careChecklist'
 import {
+  deleteTreatmentLog,
   fetchChecklistProgress,
+  fetchTreatmentPlan,
+  logTreatmentStep,
   saveChecklistItem,
+  startTreatmentPlan,
   translateDiseaseReport,
 } from '../../services/diseaseApi'
 import {
@@ -25,6 +29,7 @@ import {
 import CareChecklist from './CareChecklist'
 import './DiseaseResultsView.css'
 import PrintableReport from './PrintableReport'
+import TreatmentPlaybook from './TreatmentPlaybook'
 
 function getSeverityTone(severity) {
   const val = (severity || '').toLowerCase()
@@ -54,6 +59,55 @@ function getDemoChecklistStorageKey(result) {
   return `floricare_demo_checklist_${f}_${d}`
 }
 
+function getDemoPlanStorageKey(result) {
+  const f = (result.flower || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const d = (result.disease || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  return `floricare_demo_treatment_plan_${f}_${d}`
+}
+
+const COMPAT_CHECK_ENABLED = true
+
+function evaluateCompatibility(selectedItems) {
+  if (selectedItems.length < 2) {
+    return { ready: false, warnings: [] }
+  }
+  const warnings = []
+  const hasSulfur = selectedItems.some(
+    (item) =>
+      item.frac_group === 'M2' ||
+      /sulfur|sulphur|gandhak|ಸಲ್ಫರ್|ಗಂಧಕ|गंधक|सल्फर/i.test(item.name || ''),
+  )
+  const hasOil = selectedItems.some(
+    (item) =>
+      /\boil\b|\bneem\b|ತೈಲ|ಎಣ್ಣೆ|ಬೇವು|तेल|नीम|कडुलिंब/i.test(item.name || '') ||
+      (item.frac_group === 'NC' &&
+        !/bicarbonate|ಬೈಕಾರ್ಬೊನೇಟ್|बाइकार्बोनेट/i.test(item.name || '')),
+  )
+  if (hasSulfur && hasOil) {
+    warnings.push({ type: 'sulfur_oil' })
+  }
+
+  const hasBio = selectedItems.some((item) => item.tier === 'biological')
+  const hasChem = selectedItems.some((item) => item.tier === 'chemical')
+  if (hasBio && hasChem) {
+    warnings.push({ type: 'bio_chem' })
+  }
+
+  const fracCounts = {}
+  selectedItems.forEach((item) => {
+    const code = (item.frac_group || '').trim()
+    if (!code) return
+    fracCounts[code] = (fracCounts[code] || 0) + 1
+  })
+  Object.entries(fracCounts).forEach(([code, count]) => {
+    if (count >= 2) {
+      warnings.push({ type: 'same_frac', frac: code })
+    }
+  })
+
+  return { ready: true, warnings }
+}
+
 export default function DiseaseResultsView({
   result,
   previewUrl,
@@ -64,11 +118,48 @@ export default function DiseaseResultsView({
   const { language, setLanguage, languages, dict, t, translateError } =
     useLanguage()
   const [activeTab, setActiveTab] = useState('overview')
+  const [treatmentFilter, setTreatmentFilter] = useState('all')
+  const [audience, setAudience] = useState(() => {
+    try {
+      return window.localStorage.getItem('floricare_audience') === 'farm'
+        ? 'farm'
+        : 'home'
+    } catch {
+      return 'home'
+    }
+  })
+  const setupType = audience === 'home' ? 'pots' : 'polyhouse'
+  const spreadLevel = 'spreading'
+  const handleChangeAudience = (nextAudience) => {
+    const clean = nextAudience === 'farm' ? 'farm' : 'home'
+    setAudience(clean)
+    try {
+      window.localStorage.setItem('floricare_audience', clean)
+    } catch {
+      // Ignore storage quota issues
+    }
+  }
+  const [compatSelection, setCompatSelection] = useState([])
+  const [manualLastFrac, setManualLastFrac] = useState(null)
+  const [planBundle, setPlanBundle] = useState(() => {
+    if (result.is_demo_preview) {
+      try {
+        const raw = window.localStorage.getItem(getDemoPlanStorageKey(result))
+        return raw ? JSON.parse(raw) : { plan: null, logs: [], last_chemical_frac: null }
+      } catch {
+        return { plan: null, logs: [], last_chemical_frac: null }
+      }
+    }
+    return { plan: null, logs: [], last_chemical_frac: null }
+  })
+  const [isPlanBusy, setIsPlanBusy] = useState(false)
+  const [planError, setPlanError] = useState(false)
   const [translations, setTranslations] = useState({})
   const [translationErrorInfo, setTranslationErrorInfo] = useState(null)
   const [failedLang, setFailedLang] = useState(null)
   const escalationRef = useRef(null)
-  const pendingScrollRef = useRef(false)
+  const portalsRef = useRef(null)
+  const pendingScrollRef = useRef(null)
 
   const [checkedMap, setCheckedMap] = useState(() => {
     if (result.is_demo_preview) {
@@ -94,6 +185,27 @@ export default function DiseaseResultsView({
       .catch(() => {
         // Non-blocking: start empty if offline
       })
+    fetchTreatmentPlan(result.report_id)
+      .then((data) => {
+        if (!active) return
+        setPlanBundle({
+          plan: data.plan || null,
+          logs: data.logs || [],
+          last_chemical_frac: data.last_chemical_frac || null,
+        })
+        if (data.plan?.setup_type) {
+          try {
+            if (!window.localStorage.getItem('floricare_audience')) {
+              setAudience(data.plan.setup_type === 'pots' ? 'home' : 'farm')
+            }
+          } catch {
+            // Ignore storage errors
+          }
+        }
+      })
+      .catch(() => {
+        // Non-blocking: keep empty state if offline
+      })
     return () => {
       active = false
     }
@@ -118,9 +230,11 @@ export default function DiseaseResultsView({
 
   useEffect(() => {
     if (resolvedTab === 'overview' && pendingScrollRef.current) {
-      pendingScrollRef.current = false
+      const target = pendingScrollRef.current
+      pendingScrollRef.current = null
       requestAnimationFrame(() => {
-        escalationRef.current?.scrollIntoView({
+        const el = target === 'portals' ? portalsRef.current : escalationRef.current
+        el?.scrollIntoView({
           behavior: 'smooth',
           block: 'start',
         })
@@ -129,7 +243,12 @@ export default function DiseaseResultsView({
   }, [resolvedTab])
 
   const handleJumpToEscalation = () => {
-    pendingScrollRef.current = true
+    pendingScrollRef.current = 'escalation'
+    setActiveTab('overview')
+  }
+
+  const handleJumpToOverviewPortals = () => {
+    pendingScrollRef.current = 'portals'
     setActiveTab('overview')
   }
 
@@ -226,6 +345,140 @@ export default function DiseaseResultsView({
     window.print()
   }
 
+  const saveDemoPlanBundle = (nextBundle) => {
+    setPlanBundle(nextBundle)
+    try {
+      window.localStorage.setItem(
+        getDemoPlanStorageKey(result),
+        JSON.stringify(nextBundle),
+      )
+    } catch {
+      // Ignore storage quota restrictions
+    }
+  }
+
+  const buildDemoPlanObj = (intervalDays) => {
+    const now = new Date()
+    const reviewDt = new Date(now.getTime() + intervalDays * 86400000)
+    return {
+      id: 'demo-plan',
+      report_id: result.report_id || 'demo',
+      flower: result.flower,
+      disease_name: result.disease,
+      setup_type: setupType,
+      spread_level: spreadLevel,
+      started_at: now.toISOString().slice(0, 10),
+      next_review_date: reviewDt.toISOString().slice(0, 10),
+      repeat_interval_days: intervalDays,
+      status: 'active',
+    }
+  }
+
+  const handleMarkStepDone = async ({ actionTier, itemName, fracGroup = null }) => {
+    setPlanError(false)
+    const intervalDays = 7
+    const cleanDate = new Date().toISOString().slice(0, 10)
+    const cleanNote = ''
+
+    if (result.is_demo_preview || !result.report_id) {
+      const ensuredPlan = planBundle.plan || buildDemoPlanObj(intervalDays)
+      const nextLogId =
+        (planBundle.logs || []).reduce((maxId, item) => Math.max(maxId, Number(item.id) || 0), 0) + 1
+      const nextLog = {
+        id: nextLogId,
+        plan_id: ensuredPlan.id,
+        action_tier: actionTier,
+        item_name: itemName,
+        frac_group: fracGroup || null,
+        performed_at: cleanDate,
+        notes: cleanNote,
+      }
+      const nextLogs = [...(planBundle.logs || []), nextLog]
+      const lastChem = [...nextLogs]
+        .reverse()
+        .find((l) => l.action_tier === 'chemical' && l.frac_group)
+      saveDemoPlanBundle({
+        plan: ensuredPlan,
+        logs: nextLogs,
+        last_chemical_frac: lastChem ? lastChem.frac_group : null,
+      })
+      return true
+    }
+
+    setIsPlanBusy(true)
+    try {
+      if (!planBundle.plan) {
+        await startTreatmentPlan({
+          reportId: result.report_id,
+          flower: result.flower,
+          diseaseName: result.disease,
+          setupType,
+          spreadLevel,
+          repeatIntervalDays: intervalDays,
+        })
+      }
+      const data = await logTreatmentStep({
+        reportId: result.report_id,
+        actionTier,
+        itemName,
+        fracGroup,
+        performedAt: cleanDate,
+        notes: cleanNote,
+      })
+      setPlanBundle({
+        plan: data.plan,
+        logs: data.logs || [],
+        last_chemical_frac: data.last_chemical_frac || null,
+      })
+      return true
+    } catch {
+      setPlanError(true)
+      return false
+    } finally {
+      setIsPlanBusy(false)
+    }
+  }
+
+  const handleUndoLog = async (logId) => {
+    setPlanError(false)
+    if (result.is_demo_preview || !result.report_id) {
+      const nextLogs = (planBundle.logs || []).filter((l) => l.id !== logId)
+      const lastChem = [...nextLogs]
+        .reverse()
+        .find((l) => l.action_tier === 'chemical' && l.frac_group)
+      saveDemoPlanBundle({
+        ...planBundle,
+        logs: nextLogs,
+        last_chemical_frac: lastChem ? lastChem.frac_group : null,
+      })
+      return
+    }
+
+    setIsPlanBusy(true)
+    try {
+      const data = await deleteTreatmentLog(logId)
+      setPlanBundle({
+        plan: data.plan,
+        logs: data.logs || [],
+        last_chemical_frac: data.last_chemical_frac || null,
+      })
+    } catch {
+      setPlanError(true)
+    } finally {
+      setIsPlanBusy(false)
+    }
+  }
+
+  const toggleCompatItem = (optionObj) => {
+    setCompatSelection((prev) => {
+      const exists = prev.some((item) => item.id === optionObj.id)
+      if (exists) {
+        return prev.filter((item) => item.id !== optionObj.id)
+      }
+      return [...prev, optionObj]
+    })
+  }
+
   const confidencePercent =
     !result.is_demo_preview && typeof result.confidence === 'number'
       ? Math.round(result.confidence * 1000) / 10
@@ -236,6 +489,15 @@ export default function DiseaseResultsView({
     : getSeverityTone(result.severity_label || result.severity)
   const overview = activeResult.overview_details || {}
   const treatment = activeResult.treatment_details || {}
+  const treatmentsCatalog = activeResult.treatments_catalog || null
+  const officialPortals =
+    activeResult.official_indian_portals?.length > 0
+      ? activeResult.official_indian_portals
+      : result.official_indian_portals || []
+  const resolvedPortals =
+    officialPortals.length > 0
+      ? officialPortals
+      : labels.treatment.defaultPortals || []
   const prevention = activeResult.prevention_details || {}
   const additional = activeResult.additional_info || {}
   const aiObs = activeResult.ai_observations || null
@@ -739,6 +1001,39 @@ export default function DiseaseResultsView({
                     )}
                   </div>
                 </div>
+
+                {resolvedPortals.length > 0 && (
+                  <div
+                    ref={portalsRef}
+                    className="overview-portals-subsection"
+                  >
+                    <div className="overview-portals-subsection__head">
+                      <h4>{labels.treatment.portalsHeading}</h4>
+                      <p>{labels.treatment.overviewPortalsSub}</p>
+                    </div>
+                    <div className="portals-grid">
+                      {resolvedPortals.map((portal) => (
+                        <a
+                          key={portal.id || portal.url}
+                          href={portal.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="portal-card"
+                        >
+                          <div className="portal-card__head">
+                            <strong>{portal.title}</strong>
+                            <ExternalLinkIcon size={15} />
+                          </div>
+                          {portal.description && (
+                            <span className="portal-card__desc">
+                              {portal.description}
+                            </span>
+                          )}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </section>
             </div>
           )}
@@ -796,65 +1091,70 @@ export default function DiseaseResultsView({
             </div>
           )}
 
-          {!isHealthy && resolvedTab === 'treatment' && (
-            <div className="panel-stack">
-              <div className="safety-callout">
-                <AlertTriangleIcon size={20} />
-                <div>
-                  <strong>{labels.treatment.safetyTitle}</strong>
-                  <p>{labels.treatment.safetyBody}</p>
-                </div>
-              </div>
+          {!isHealthy && resolvedTab === 'treatment' && (() => {
+            const effectiveLastFrac =
+              manualLastFrac !== null
+                ? manualLastFrac
+                : planBundle.last_chemical_frac || ''
+            const bioList = treatmentsCatalog?.biological || []
+            const chemList = treatmentsCatalog?.chemical || []
+            const compatOptions = [
+              ...bioList.map((b, idx) => ({
+                id: `bio-${idx}`,
+                tier: 'biological',
+                name: b.name,
+                frac_group: b.frac_group || null,
+              })),
+              ...(treatmentFilter === 'all'
+                ? chemList.map((c, idx) => ({
+                  id: `chem-${idx}`,
+                  tier: 'chemical',
+                  name: c.active_ingredient,
+                  frac_group: c.frac_group || null,
+                }))
+                : []),
+            ]
+            const activeCompatItems = compatSelection.filter((sel) =>
+              compatOptions.some((opt) => opt.id === sel.id),
+            )
+            const compatEval = evaluateCompatibility(activeCompatItems)
+            const planLogs = planBundle.logs || []
 
-              <div className="treatment-grid treatment-grid--balanced">
-                {[
-                  {
-                    title: labels.treatment.groups.immediate_actions,
-                    items: treatment.immediate_actions,
-                  },
-                  {
-                    title: labels.treatment.groups.infected_parts_management,
-                    items: treatment.infected_parts_management,
-                  },
-                  {
-                    title: labels.treatment.groups.cultural_practices,
-                    items: treatment.cultural_practices,
-                  },
-                  {
-                    title: labels.treatment.groups.biological_options,
-                    items: treatment.biological_options,
-                  },
-                  {
-                    title: labels.treatment.groups.chemical_options,
-                    items: treatment.chemical_options,
-                  },
-                  {
-                    title: labels.treatment.groups.application_instructions,
-                    items: treatment.application_instructions,
-                  },
-                  {
-                    title: labels.treatment.groups.precautions,
-                    items: treatment.precautions,
-                  },
-                ]
-                  .filter((group) => group.items && group.items.length > 0)
-                  .map((group) => (
-                    <div key={group.title} className="info-block info-block--card">
-                      <h3>{group.title}</h3>
-                      <ul className="clean-list">
-                        {group.items.map((item) => (
-                          <li key={item}>
-                            <CheckDotIcon size={15} />
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
-
+            return (
+              <TreatmentPlaybook
+                key={`${result.report_id || 'demo'}-${flowerKey}-${result.disease || ''}`}
+                labels={labels}
+                flowerKey={flowerKey}
+                displayFlower={flowerDisplay}
+                displayDisease={activeResult.disease || result.disease}
+                rawFlower={result.flower}
+                rawDisease={result.disease}
+                englishCatalog={result.treatments_catalog || null}
+                treatmentsCatalog={treatmentsCatalog}
+                treatment={treatment}
+                treatmentFilter={treatmentFilter}
+                setTreatmentFilter={setTreatmentFilter}
+                audience={audience}
+                onChangeAudience={handleChangeAudience}
+                onJumpToOverviewPortals={handleJumpToOverviewPortals}
+                planLogs={planLogs}
+                isPlanBusy={isPlanBusy}
+                planError={planError}
+                isDemoPreview={Boolean(result.is_demo_preview)}
+                handleMarkStepDone={handleMarkStepDone}
+                handleUndoLog={handleUndoLog}
+                compatOptions={COMPAT_CHECK_ENABLED ? compatOptions : []}
+                activeCompatItems={activeCompatItems}
+                compatEval={compatEval}
+                toggleCompatItem={toggleCompatItem}
+                clearCompatSelection={() => setCompatSelection([])}
+                effectiveLastFrac={effectiveLastFrac}
+                lastChemicalFrac={planBundle.last_chemical_frac}
+                manualLastFrac={manualLastFrac}
+                setManualLastFrac={setManualLastFrac}
+              />
+            )
+          })()}
           {resolvedTab === 'prevention' && (
             <div className="panel-stack">
               <div className="prevention-grid prevention-grid--balanced">
@@ -944,6 +1244,10 @@ export default function DiseaseResultsView({
         labels={labels}
         checklistBuckets={checklistBuckets}
         checkedMap={checkedMap}
+        treatmentFilter={treatmentFilter}
+        audience={audience}
+        resolvedPortals={resolvedPortals}
+        treatmentLogs={planBundle.logs || []}
         showSeverityClarifyNote={showSeverityClarifyNote}
       />
     </section>
