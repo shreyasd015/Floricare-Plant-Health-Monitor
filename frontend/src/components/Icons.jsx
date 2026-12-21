@@ -853,3 +853,17 @@ export function TagIcon({ size = 15 }) {
     </svg>
   )
 }
+
+export function ArrowUpIcon({ size = 15 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path
+        d="M10 15.833V4.167m0 0-5 5m5-5 5 5"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
