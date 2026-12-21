@@ -52,7 +52,7 @@
 .navbar__links {
   display: flex;
   align-items: center;
-  gap: 2.1rem;
+  gap: 1.65rem;
 }
 
 .navbar__link {
@@ -83,8 +83,15 @@
   color: var(--color-forest-950);
 }
 
-.navbar__link:hover::after {
+.navbar__link:hover::after,
+.navbar__link.is-active::after {
   transform: scaleX(1);
+}
+
+.navbar__link.is-active,
+.navbar__mobile-link.is-active {
+  color: var(--color-forest-950);
+  font-weight: 700;
 }
 
 .navbar__actions {

@@ -8,6 +8,7 @@ const NAV_ITEMS = [
   { key: 'home', targetId: 'home' },
   { key: 'about', targetId: 'about' },
   { key: 'features', targetId: 'choose-flower' },
+  { key: 'history', routePath: '/history' },
   { key: 'contact', targetId: 'contact' },
 ]
 
@@ -27,8 +28,16 @@ export default function Navbar() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  const handleNavClick = (targetId) => {
+  const handleNavClick = (itemOrTarget) => {
     setMenuOpenPath(null)
+
+    if (typeof itemOrTarget === 'object' && itemOrTarget?.routePath) {
+      navigate(itemOrTarget.routePath)
+      return
+    }
+
+    const targetId =
+      typeof itemOrTarget === 'string' ? itemOrTarget : itemOrTarget?.targetId
 
     if (location.pathname !== '/') {
       navigate('/', { state: { scrollTo: targetId } })
@@ -63,16 +72,20 @@ export default function Navbar() {
         </button>
 
         <nav className="navbar__links" aria-label={t('nav.primaryNavAria')}>
-          {NAV_ITEMS.map((item) => (
-            <button
-              key={item.targetId}
-              type="button"
-              className="navbar__link"
-              onClick={() => handleNavClick(item.targetId)}
-            >
-              {t(`nav.${item.key}`)}
-            </button>
-          ))}
+          {NAV_ITEMS.map((item) => {
+            const isRouteActive =
+              Boolean(item.routePath) && location.pathname === item.routePath
+            return (
+              <button
+                key={item.key}
+                type="button"
+                className={`navbar__link ${isRouteActive ? 'is-active' : ''}`}
+                onClick={() => handleNavClick(item)}
+              >
+                {t(`nav.${item.key}`)}
+              </button>
+            )
+          })}
         </nav>
 
         <div className="navbar__actions">
@@ -149,16 +162,20 @@ export default function Navbar() {
               ))}
             </div>
 
-            {NAV_ITEMS.map((item) => (
-              <button
-                key={item.targetId}
-                type="button"
-                className="navbar__mobile-link"
-                onClick={() => handleNavClick(item.targetId)}
-              >
-                {t(`nav.${item.key}`)}
-              </button>
-            ))}
+            {NAV_ITEMS.map((item) => {
+              const isRouteActive =
+                Boolean(item.routePath) && location.pathname === item.routePath
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  className={`navbar__mobile-link ${isRouteActive ? 'is-active' : ''}`}
+                  onClick={() => handleNavClick(item)}
+                >
+                  {t(`nav.${item.key}`)}
+                </button>
+              )
+            })}
             <button
               type="button"
               className="btn btn-primary navbar__mobile-cta"

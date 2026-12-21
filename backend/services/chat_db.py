@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
@@ -10,8 +12,28 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
+from PIL import Image
+
 DEFAULT_DB_PATH = Path(__file__).resolve().parent.parent / "data" / "floricare.db"
+DEFAULT_THUMBNAILS_DIR = Path(__file__).resolve().parent.parent / "data" / "thumbnails"
 TRANSLATION_CACHE_VERSION = "v8_clean_observed_note"
+THUMBNAIL_MAX_DIM = 320
+_SAFE_REPORT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}$")
+_SAFE_THUMB_FILENAME_RE = re.compile(r"^[A-Za-z0-9_-]{4,128}\.jpg$")
+_db_logger = logging.getLogger("floricare.db")
+
+_SEVERITY_RANK = {
+    "healthy": 0.0,
+    "routine care": 0.0,
+    "low": 1.0,
+    "low to moderate": 1.5,
+    "moderate": 2.0,
+    "medium": 2.0,
+    "moderate to high": 2.5,
+    "high": 3.0,
+    "severe": 3.5,
+    "critical": 4.0,
+}
 
 
 class ChatDatabaseError(RuntimeError):
@@ -25,9 +47,20 @@ def _utc_now_iso() -> str:
 class ChatDatabase:
     """Manages persistent chat sessions and message history in SQLite."""
 
-    def __init__(self, db_path: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        db_path: Path | str | None = None,
+        thumbnails_dir: Path | str | None = None,
+    ) -> None:
         self.db_path = Path(db_path) if db_path else DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if thumbnails_dir is not None:
+            self.thumbnails_dir = Path(thumbnails_dir)
+        elif db_path is not None:
+            self.thumbnails_dir = self.db_path.parent / "thumbnails"
+        else:
+            self.thumbnails_dir = DEFAULT_THUMBNAILS_DIR
+        self.thumbnails_dir.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
     @contextmanager
@@ -120,6 +153,33 @@ class ChatDatabase:
 
                 CREATE INDEX IF NOT EXISTS idx_treatment_logs_plan_id
                     ON treatment_logs (plan_id, performed_at DESC, id DESC);
+
+                CREATE TABLE IF NOT EXISTS scan_history (
+                    report_id TEXT PRIMARY KEY,
+                    flower TEXT NOT NULL,
+                    condition_id TEXT NOT NULL DEFAULT '',
+                    condition_name TEXT NOT NULL,
+                    is_healthy INTEGER NOT NULL DEFAULT 0,
+                    is_inconclusive INTEGER NOT NULL DEFAULT 0,
+                    severity TEXT NOT NULL DEFAULT 'Moderate',
+                    visual_certainty TEXT NOT NULL DEFAULT '',
+                    observed_visual_clues_json TEXT NOT NULL DEFAULT '[]',
+                    observed_summary TEXT NOT NULL DEFAULT '',
+                    possible_lookalikes_json TEXT NOT NULL DEFAULT '[]',
+                    quick_checks_json TEXT NOT NULL DEFAULT '[]',
+                    retake_tip TEXT NOT NULL DEFAULT '',
+                    full_report_json TEXT NOT NULL,
+                    thumbnail_ref TEXT NOT NULL DEFAULT '',
+                    checklist_total INTEGER NOT NULL DEFAULT 0,
+                    plant_label TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_scan_history_created_at
+                    ON scan_history (created_at DESC);
+
+                CREATE INDEX IF NOT EXISTS idx_scan_history_flower
+                    ON scan_history (LOWER(flower), created_at DESC);
                 """
             )
             cols = {
@@ -130,7 +190,29 @@ class ChatDatabase:
                 conn.execute(
                     "ALTER TABLE report_translations ADD COLUMN cache_version TEXT NOT NULL DEFAULT 'v1'"
                 )
-            # Invalidate only stale/mixed-script translation rows; preserve chats & checklists
+
+            scan_cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(scan_history)").fetchall()
+            }
+            optional_scan_migrations = {
+                "condition_id": "TEXT NOT NULL DEFAULT ''",
+                "is_inconclusive": "INTEGER NOT NULL DEFAULT 0",
+                "visual_certainty": "TEXT NOT NULL DEFAULT ''",
+                "observed_visual_clues_json": "TEXT NOT NULL DEFAULT '[]'",
+                "observed_summary": "TEXT NOT NULL DEFAULT ''",
+                "possible_lookalikes_json": "TEXT NOT NULL DEFAULT '[]'",
+                "quick_checks_json": "TEXT NOT NULL DEFAULT '[]'",
+                "retake_tip": "TEXT NOT NULL DEFAULT ''",
+                "thumbnail_ref": "TEXT NOT NULL DEFAULT ''",
+                "checklist_total": "INTEGER NOT NULL DEFAULT 0",
+                "plant_label": "TEXT NOT NULL DEFAULT ''",
+            }
+            for col_name, col_def in optional_scan_migrations.items():
+                if col_name not in scan_cols:
+                    conn.execute(f"ALTER TABLE scan_history ADD COLUMN {col_name} {col_def}")
+
+            # Invalidate only stale/mixed-script translation rows; preserve chats, checklists, & scans
             conn.execute(
                 "DELETE FROM report_translations WHERE cache_version != ?",
                 (TRANSLATION_CACHE_VERSION,),
@@ -585,4 +667,491 @@ class ChatDatabase:
             "deleted": True,
             "report_id": report_id,
             **(bundle or {"plan": None, "logs": [], "last_chemical_frac": None}),
+        }
+
+    # --- Scan History & Follow-up Compare ---
+
+    @staticmethod
+    def _parse_json_list(raw: str | None) -> list[str]:
+        if not raw:
+            return []
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            return []
+        if not isinstance(parsed, list):
+            return []
+        return [str(x).strip() for x in parsed if str(x).strip()]
+
+    @staticmethod
+    def _parse_iso_dt(value: str | None) -> datetime | None:
+        if not value:
+            return None
+        try:
+            clean = value.strip().replace("Z", "+00:00")
+            dt = datetime.fromisoformat(clean)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _severity_score(severity: str | None, *, is_healthy: bool = False) -> float | None:
+        if is_healthy:
+            return 0.0
+        clean = (severity or "").strip().lower()
+        if not clean or clean in {"uncertain", "needs closer look", "inconclusive"}:
+            return None
+        if clean in _SEVERITY_RANK:
+            return _SEVERITY_RANK[clean]
+        if "moderate" in clean and "high" in clean:
+            return 2.5
+        if "moderate" in clean or "medium" in clean:
+            return 2.0
+        if "high" in clean or "severe" in clean:
+            return 3.0
+        if "low" in clean:
+            return 1.0
+        return None
+
+    def _resolve_safe_thumb_path(self, ref: str | None) -> Path | None:
+        clean = (ref or "").strip()
+        if not clean or not _SAFE_THUMB_FILENAME_RE.match(clean):
+            return None
+        base_dir = self.thumbnails_dir.resolve()
+        candidate = (base_dir / clean).resolve()
+        try:
+            candidate.relative_to(base_dir)
+        except ValueError:
+            return None
+        return candidate
+
+    def _save_thumbnail_image(self, report_id: str, pil_image: Image.Image) -> str:
+        safe_stem = report_id if _SAFE_REPORT_ID_RE.match(report_id) else str(uuid.uuid4())
+        filename = f"{safe_stem}.jpg"
+        dest = self._resolve_safe_thumb_path(filename)
+        if dest is None:
+            return ""
+        rgb = pil_image.convert("RGB")
+        rgb.thumbnail((THUMBNAIL_MAX_DIM, THUMBNAIL_MAX_DIM), Image.Resampling.LANCZOS)
+        rgb.save(dest, format="JPEG", quality=78, optimize=True)
+        return filename
+
+    def _deserialize_scan_summary(
+        self, row: sqlite3.Row, *, checklist_done: int = 0, plan_status: str | None = None,
+        treatment_logs_count: int = 0, next_review_date: str | None = None,
+    ) -> dict[str, Any]:
+        thumb_ref = (row["thumbnail_ref"] or "").strip()
+        has_thumb = bool(self._resolve_safe_thumb_path(thumb_ref) and (self.thumbnails_dir / thumb_ref).exists())
+        report_id = row["report_id"]
+        return {
+            "report_id": report_id,
+            "flower": row["flower"],
+            "condition_id": row["condition_id"] or "",
+            "condition_name": row["condition_name"],
+            "is_healthy": bool(row["is_healthy"]),
+            "is_inconclusive": bool(row["is_inconclusive"]),
+            "severity": row["severity"],
+            "visual_certainty": row["visual_certainty"] or "",
+            "observed_visual_clues": self._parse_json_list(row["observed_visual_clues_json"]),
+            "observed_summary": row["observed_summary"] or "",
+            "possible_lookalikes": self._parse_json_list(row["possible_lookalikes_json"]),
+            "quick_checks": self._parse_json_list(row["quick_checks_json"]),
+            "retake_tip": row["retake_tip"] or "",
+            "thumbnail_url": f"/api/scans/{report_id}/thumbnail" if has_thumb else None,
+            "has_thumbnail": has_thumb,
+            "checklist_done": int(checklist_done),
+            "checklist_total": int(row["checklist_total"] or 0),
+            "treatment_plan_status": plan_status,
+            "treatment_logs_count": int(treatment_logs_count),
+            "next_review_date": next_review_date,
+            "plant_label": row["plant_label"] or "",
+            "created_at": row["created_at"],
+        }
+
+    def save_scan_record(
+        self,
+        *,
+        report_payload: dict[str, Any],
+        condition_id: str = "",
+        pil_image: Image.Image | None = None,
+        checklist_total: int = 0,
+        plant_label: str = "",
+    ) -> dict[str, Any]:
+        report_id = str(report_payload.get("report_id") or "").strip() or str(uuid.uuid4())
+        flower = str(report_payload.get("flower") or "").strip() or "Rose"
+        condition_name = str(report_payload.get("disease") or "").strip() or "Needs Closer Look"
+        is_healthy = 1 if report_payload.get("is_healthy") else 0
+        is_inconclusive = 1 if report_payload.get("is_inconclusive") else 0
+        severity = str(
+            report_payload.get("severity_label")
+            or report_payload.get("severity")
+            or "Moderate"
+        ).strip()
+
+        ai_obs = report_payload.get("ai_observations") or {}
+        if not isinstance(ai_obs, dict):
+            ai_obs = {}
+
+        resolved_cid = (
+            condition_id
+            or str(ai_obs.get("predicted_condition_id") or "")
+        ).strip()
+        visual_certainty = str(ai_obs.get("visual_certainty") or "").strip().lower()
+        clues = ai_obs.get("observed_visual_clues") or ai_obs.get("observed_symptoms") or []
+        if not isinstance(clues, list):
+            clues = []
+        observed_summary = str(
+            ai_obs.get("observed_note")
+            or report_payload.get("observed_note")
+            or ai_obs.get("visual_reasoning")
+            or ""
+        ).strip()
+        lookalikes = ai_obs.get("possible_lookalikes") or []
+        quick_checks = ai_obs.get("quick_checks") or []
+        retake_tip = str(ai_obs.get("retake_tip") or "").strip()
+        created_at = str(report_payload.get("analyzed_at") or "").strip() or _utc_now_iso()
+
+        thumb_ref = ""
+        if pil_image is not None:
+            try:
+                thumb_ref = self._save_thumbnail_image(report_id, pil_image)
+            except OSError as exc:
+                _db_logger.warning("Thumbnail save skipped for %s: %s", report_id, exc)
+                thumb_ref = ""
+
+        serialized_report = json.dumps(report_payload, ensure_ascii=False)
+
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO scan_history (
+                    report_id, flower, condition_id, condition_name,
+                    is_healthy, is_inconclusive, severity, visual_certainty,
+                    observed_visual_clues_json, observed_summary,
+                    possible_lookalikes_json, quick_checks_json, retake_tip,
+                    full_report_json, thumbnail_ref, checklist_total,
+                    plant_label, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(report_id) DO UPDATE SET
+                    flower = excluded.flower,
+                    condition_id = excluded.condition_id,
+                    condition_name = excluded.condition_name,
+                    is_healthy = excluded.is_healthy,
+                    is_inconclusive = excluded.is_inconclusive,
+                    severity = excluded.severity,
+                    visual_certainty = excluded.visual_certainty,
+                    observed_visual_clues_json = excluded.observed_visual_clues_json,
+                    observed_summary = excluded.observed_summary,
+                    possible_lookalikes_json = excluded.possible_lookalikes_json,
+                    quick_checks_json = excluded.quick_checks_json,
+                    retake_tip = excluded.retake_tip,
+                    full_report_json = excluded.full_report_json,
+                    thumbnail_ref = CASE
+                        WHEN excluded.thumbnail_ref != '' THEN excluded.thumbnail_ref
+                        ELSE scan_history.thumbnail_ref
+                    END,
+                    checklist_total = excluded.checklist_total,
+                    plant_label = excluded.plant_label
+                """,
+                (
+                    report_id,
+                    flower,
+                    resolved_cid,
+                    condition_name,
+                    is_healthy,
+                    is_inconclusive,
+                    severity,
+                    visual_certainty,
+                    json.dumps([str(x) for x in clues], ensure_ascii=False),
+                    observed_summary,
+                    json.dumps([str(x) for x in lookalikes], ensure_ascii=False),
+                    json.dumps([str(x) for x in quick_checks], ensure_ascii=False),
+                    retake_tip,
+                    serialized_report,
+                    thumb_ref,
+                    int(checklist_total),
+                    (plant_label or "").strip(),
+                    created_at,
+                ),
+            )
+            row = conn.execute(
+                "SELECT * FROM scan_history WHERE report_id = ?", (report_id,)
+            ).fetchone()
+
+        assert row is not None
+        return self._deserialize_scan_summary(row)
+
+    def list_scans(self, flower: str = "all", limit: int = 50) -> list[dict[str, Any]]:
+        clean_flower = (flower or "all").strip().lower()
+        params: list[Any] = []
+        where_sql = ""
+        if clean_flower in {"rose", "gerbera"}:
+            where_sql = "WHERE LOWER(s.flower) = ?"
+            params.append(clean_flower)
+
+        bounded_limit = max(1, min(int(limit or 50), 100))
+        params.append(bounded_limit)
+
+        sql = f"""
+            SELECT
+                s.*,
+                (
+                    SELECT COUNT(*) FROM checklist_progress cp
+                    WHERE cp.report_id = s.report_id AND cp.checked = 1
+                ) AS checklist_done,
+                (
+                    SELECT tp.status FROM treatment_plans tp
+                    WHERE tp.report_id = s.report_id
+                    LIMIT 1
+                ) AS treatment_plan_status,
+                (
+                    SELECT tp.next_review_date FROM treatment_plans tp
+                    WHERE tp.report_id = s.report_id
+                    LIMIT 1
+                ) AS next_review_date,
+                (
+                    SELECT COUNT(*) FROM treatment_logs tl
+                    JOIN treatment_plans tp2 ON tp2.id = tl.plan_id
+                    WHERE tp2.report_id = s.report_id
+                ) AS treatment_logs_count
+            FROM scan_history s
+            {where_sql}
+            ORDER BY s.created_at DESC, s.rowid DESC
+            LIMIT ?
+        """
+        with self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+
+        return [
+            self._deserialize_scan_summary(
+                row,
+                checklist_done=int(row["checklist_done"] or 0),
+                plan_status=row["treatment_plan_status"],
+                treatment_logs_count=int(row["treatment_logs_count"] or 0),
+                next_review_date=row["next_review_date"],
+            )
+            for row in rows
+        ]
+
+    def get_scan(self, report_id: str) -> dict[str, Any] | None:
+        clean_id = (report_id or "").strip()
+        if not clean_id:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    s.*,
+                    (
+                        SELECT COUNT(*) FROM checklist_progress cp
+                        WHERE cp.report_id = s.report_id AND cp.checked = 1
+                    ) AS checklist_done,
+                    (
+                        SELECT tp.status FROM treatment_plans tp
+                        WHERE tp.report_id = s.report_id
+                        LIMIT 1
+                    ) AS treatment_plan_status,
+                    (
+                        SELECT tp.next_review_date FROM treatment_plans tp
+                        WHERE tp.report_id = s.report_id
+                        LIMIT 1
+                    ) AS next_review_date,
+                    (
+                        SELECT COUNT(*) FROM treatment_logs tl
+                        JOIN treatment_plans tp2 ON tp2.id = tl.plan_id
+                        WHERE tp2.report_id = s.report_id
+                    ) AS treatment_logs_count
+                FROM scan_history s
+                WHERE s.report_id = ?
+                """,
+                (clean_id,),
+            ).fetchone()
+        if row is None:
+            return None
+
+        try:
+            report_obj = json.loads(row["full_report_json"])
+        except json.JSONDecodeError:
+            report_obj = None
+
+        summary = self._deserialize_scan_summary(
+            row,
+            checklist_done=int(row["checklist_done"] or 0),
+            plan_status=row["treatment_plan_status"],
+            treatment_logs_count=int(row["treatment_logs_count"] or 0),
+            next_review_date=row["next_review_date"],
+        )
+        return {**summary, "report": report_obj}
+
+    def get_scan_thumbnail_path(self, report_id: str) -> Path | None:
+        clean_id = (report_id or "").strip()
+        if not clean_id:
+            return None
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT thumbnail_ref FROM scan_history WHERE report_id = ?", (clean_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        path = self._resolve_safe_thumb_path(row["thumbnail_ref"])
+        if path is not None and path.is_file():
+            return path
+        return None
+
+    def delete_scan(self, report_id: str) -> bool:
+        clean_id = (report_id or "").strip()
+        if not clean_id:
+            return False
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT thumbnail_ref FROM scan_history WHERE report_id = ?", (clean_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            thumb_ref = row["thumbnail_ref"]
+            conn.execute("DELETE FROM scan_history WHERE report_id = ?", (clean_id,))
+
+        thumb_path = self._resolve_safe_thumb_path(thumb_ref)
+        if thumb_path is not None and thumb_path.is_file():
+            try:
+                thumb_path.unlink()
+            except OSError as exc:
+                _db_logger.warning("Failed to remove orphan thumbnail %s: %s", thumb_ref, exc)
+        return True
+
+    def compare_scans(self, from_report_id: str, to_report_id: str) -> dict[str, Any] | None:
+        from_scan = self.get_scan(from_report_id)
+        to_scan = self.get_scan(to_report_id)
+        if from_scan is None or to_scan is None:
+            return None
+
+        # Strip full heavy report blobs from compare payload
+        from_meta = {k: v for k, v in from_scan.items() if k != "report"}
+        to_meta = {k: v for k, v in to_scan.items() if k != "report"}
+
+        dt_from = self._parse_iso_dt(from_meta["created_at"])
+        dt_to = self._parse_iso_dt(to_meta["created_at"])
+        chronological = True
+        days_elapsed: float | None = None
+        if dt_from and dt_to:
+            chronological = dt_to >= dt_from
+            days_elapsed = round(abs((dt_to - dt_from).total_seconds()) / 86400.0, 1)
+
+        same_flower = from_meta["flower"].strip().lower() == to_meta["flower"].strip().lower()
+
+        if from_meta["is_inconclusive"] or to_meta["is_inconclusive"]:
+            change_type = "needs_closer_look"
+            change_label = "Needs Closer Look"
+        elif not same_flower:
+            change_type = "different_crop"
+            change_label = "Different Crop"
+        elif not from_meta["is_healthy"] and to_meta["is_healthy"]:
+            change_type = "now_healthy"
+            change_label = "Now Healthy"
+        elif from_meta["is_healthy"] and not to_meta["is_healthy"]:
+            change_type = "new_issue"
+            change_label = "New Issue"
+        elif from_meta["is_healthy"] and to_meta["is_healthy"]:
+            change_type = "unchanged"
+            change_label = "Unchanged"
+        else:
+            from_cond = (from_meta["condition_id"] or from_meta["condition_name"]).strip().lower()
+            to_cond = (to_meta["condition_id"] or to_meta["condition_name"]).strip().lower()
+            if from_cond != to_cond:
+                change_type = "different_condition"
+                change_label = "Different Condition"
+            else:
+                from_score = self._severity_score(from_meta["severity"], is_healthy=from_meta["is_healthy"])
+                to_score = self._severity_score(to_meta["severity"], is_healthy=to_meta["is_healthy"])
+                if from_score is not None and to_score is not None:
+                    if to_score < from_score:
+                        change_type = "severity_lower"
+                        change_label = "Severity Lower"
+                    elif to_score > from_score:
+                        change_type = "escalated"
+                        change_label = "Escalated"
+                    else:
+                        change_type = "unchanged"
+                        change_label = "Unchanged"
+                else:
+                    change_type = "unchanged"
+                    change_label = "Unchanged"
+
+        # Count logged treatment & checklist actions recorded on either scan between timestamps
+        logged_actions: list[dict[str, Any]] = []
+        checklist_done_count = 0
+        with self._connect() as conn:
+            log_rows = conn.execute(
+                """
+                SELECT l.*, p.report_id
+                FROM treatment_logs l
+                JOIN treatment_plans p ON p.id = l.plan_id
+                WHERE p.report_id IN (?, ?)
+                ORDER BY l.performed_at DESC, l.id DESC
+                """,
+                (from_meta["report_id"], to_meta["report_id"]),
+            ).fetchall()
+
+            start_date_str = (
+                min(dt_from, dt_to).strftime("%Y-%m-%d")
+                if (dt_from and dt_to)
+                else None
+            )
+            end_date_str = (
+                max(dt_from, dt_to).strftime("%Y-%m-%d")
+                if (dt_from and dt_to)
+                else None
+            )
+
+            seen_log_ids: set[int] = set()
+            for r in log_rows:
+                log_id = int(r["id"])
+                if log_id in seen_log_ids:
+                    continue
+                perf = (r["performed_at"] or "").strip()
+                if start_date_str and end_date_str and perf:
+                    if not (start_date_str <= perf <= end_date_str):
+                        continue
+                seen_log_ids.add(log_id)
+                logged_actions.append(
+                    {
+                        **self._deserialize_treatment_log(r),
+                        "report_id": r["report_id"],
+                    }
+                )
+
+            cp_rows = conn.execute(
+                """
+                SELECT report_id, updated_at FROM checklist_progress
+                WHERE report_id IN (?, ?) AND checked = 1
+                """,
+                (from_meta["report_id"], to_meta["report_id"]),
+            ).fetchall()
+            for cp in cp_rows:
+                cp_dt = self._parse_iso_dt(cp["updated_at"])
+                if dt_from and dt_to and cp_dt:
+                    lo = min(dt_from, dt_to) - timedelta(minutes=1)
+                    hi = max(dt_from, dt_to) + timedelta(minutes=1)
+                    if not (lo <= cp_dt <= hi):
+                        continue
+                checklist_done_count += 1
+
+        return {
+            "from_scan": from_meta,
+            "to_scan": to_meta,
+            "days_elapsed": days_elapsed,
+            "chronological": chronological,
+            "same_flower": same_flower,
+            "change_type": change_type,
+            "change_label": change_label,
+            "clues_before": from_meta["observed_visual_clues"],
+            "clues_after": to_meta["observed_visual_clues"],
+            "actions_between": {
+                "treatment_logs_count": len(logged_actions),
+                "checklist_done_count": checklist_done_count,
+                "logged_actions": logged_actions[:12],
+            },
         }

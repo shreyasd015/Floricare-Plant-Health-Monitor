@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import sys
 import time
 import uuid
@@ -12,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
 from werkzeug.exceptions import RequestEntityTooLarge
 
@@ -49,6 +50,10 @@ from backend.services.report_translator import (  # noqa: E402
     SUPPORTED_LANGUAGES,
     ReportTranslatorService,
 )
+from backend.services.weather_service import (  # noqa: E402
+    OpenMeteoWeatherService,
+    WeatherServiceError,
+)
 
 MAX_CHAT_MESSAGE_CHARS = 2000
 TRANSLATION_NOTICE = (
@@ -70,6 +75,98 @@ PRELIMINARY_DISCLAIMER = (
     "pathology references. Always follow registered product labels and confirm "
     "severe outbreaks with a local agricultural extension specialist."
 )
+
+
+_PASSIVE_HEALTHY_STEP_PATTERNS = (
+    re.compile(r"^no\s+(curative|active)?\s*(disease\s+)?treatment\s+(is\s+)?required", re.I),
+    re.compile(r"^no\s+treatment\s+needed\s+unless", re.I),
+    re.compile(r"^not\s+needed\s+unless", re.I),
+    re.compile(r"^avoid\s+unnecessary\s+fungicide", re.I),
+    re.compile(r"^do\s+not\s+apply\s+unnecessary", re.I),
+    re.compile(r"^reserve\s+crop-protection\s+sprays\s+only", re.I),
+    re.compile(r"^monitor\s+regularly\s+and\s+apply\s+protection\s+only", re.I),
+)
+
+
+def _count_checklist_items(report_payload: dict[str, Any]) -> int:
+    if report_payload.get("is_inconclusive"):
+        return 0
+    is_healthy = bool(report_payload.get("is_healthy"))
+    treatment = report_payload.get("treatment_details") or {}
+    prevention = report_payload.get("prevention_details") or {}
+
+    if is_healthy:
+        treat_cats = (
+            "immediate_actions",
+            "infected_parts_management",
+            "cultural_practices",
+            "precautions",
+        )
+    else:
+        treat_cats = (
+            "immediate_actions",
+            "infected_parts_management",
+            "cultural_practices",
+            "biological_options",
+            "chemical_options",
+            "application_instructions",
+            "precautions",
+        )
+
+    count = 0
+    for cat in treat_cats:
+        items = treatment.get(cat) or []
+        if not isinstance(items, list):
+            continue
+        for step in items:
+            clean = str(step or "").strip()
+            if not clean:
+                continue
+            if is_healthy and any(p.match(clean) for p in _PASSIVE_HEALTHY_STEP_PATTERNS):
+                continue
+            count += 1
+
+    prev_keys = (
+        "watering_practices",
+        "plant_spacing",
+        "sunlight_and_ventilation",
+        "hygiene_and_sanitation",
+        "soil_management",
+        "regular_inspection",
+        "preventive_practices",
+    )
+    for field in prev_keys:
+        if str(prevention.get(field) or "").strip():
+            count += 1
+    return count
+
+
+def _sanitize_saved_report_snapshot(
+    report_obj: dict[str, Any] | None, known_slugs: set[str] | None = None
+) -> dict[str, Any] | None:
+    if not isinstance(report_obj, dict):
+        return report_obj
+    copied = dict(report_obj)
+    ai_obs = dict(copied.get("ai_observations") or {}) if isinstance(copied.get("ai_observations"), dict) else {}
+    raw_clues = ai_obs.get("observed_visual_clues") or ai_obs.get("observed_symptoms") or []
+    clean_clues = sanitize_visual_clues(raw_clues if isinstance(raw_clues, list) else [], known_slugs)
+    clean_note = sanitize_observation_text(
+        ai_obs.get("observed_note")
+        or ai_obs.get("visual_reasoning")
+        or ai_obs.get("candidate_differential")
+        or copied.get("observed_note"),
+        clean_clues,
+        known_slugs,
+    )
+    if ai_obs:
+        ai_obs["observed_visual_clues"] = clean_clues
+        ai_obs["observed_symptoms"] = clean_clues
+        ai_obs["observed_note"] = clean_note
+        ai_obs["visual_reasoning"] = clean_note
+        ai_obs["candidate_differential"] = clean_note
+        copied["ai_observations"] = ai_obs
+    copied["observed_note"] = clean_note
+    return copied
 
 
 def _flatten_treatment(treatment: dict[str, Any]) -> list[str]:
@@ -255,9 +352,11 @@ def _build_inconclusive_payload(
 def _handle_gemini_prediction(
     active_vision: GeminiVisionService,
     active_catalog: DiseaseCatalog,
+    active_chat_db: ChatDatabase,
     selected_flower: str,
     processed,
     request_start: float,
+    plant_label: str = "",
 ):
     catalog_entries = active_catalog.list_diseases(selected_flower) or []
     catalog_names = [entry["name"] for entry in catalog_entries]
@@ -488,16 +587,25 @@ def _handle_gemini_prediction(
     official_portals = active_catalog.get_official_indian_portals()
 
     if match_status != "ok" or not matched:
-        return jsonify(
-            _build_inconclusive_payload(
-                flower_name=selected_flower,
-                report_id=report_id,
-                image_metadata=processed.to_metadata(),
-                ai_observations=ai_observations,
-                detection_source=detection_source,
-                official_indian_portals=official_portals,
-            )
+        inc_payload = _build_inconclusive_payload(
+            flower_name=selected_flower,
+            report_id=report_id,
+            image_metadata=processed.to_metadata(),
+            ai_observations=ai_observations,
+            detection_source=detection_source,
+            official_indian_portals=official_portals,
         )
+        try:
+            active_chat_db.save_scan_record(
+                report_payload=inc_payload,
+                condition_id=raw_pred_id or "inconclusive_or_other",
+                pil_image=processed.image,
+                checklist_total=0,
+                plant_label=plant_label,
+            )
+        except ChatDatabaseError as exc:
+            logger.warning("Failed to save inconclusive scan history for %s: %s", report_id, exc)
+        return jsonify(inc_payload)
 
     flower_name, disease_entry = matched
     payload = _build_disease_payload(
@@ -513,6 +621,16 @@ def _handle_gemini_prediction(
         report_id=report_id,
         official_indian_portals=official_portals,
     )
+    try:
+        active_chat_db.save_scan_record(
+            report_payload=payload,
+            condition_id=str(disease_entry.get("id") or raw_pred_id),
+            pil_image=processed.image,
+            checklist_total=_count_checklist_items(payload),
+            plant_label=plant_label,
+        )
+    except ChatDatabaseError as exc:
+        logger.warning("Failed to save scan history for %s: %s", report_id, exc)
     return jsonify(payload)
 
 
@@ -610,6 +728,7 @@ def create_app(
     chat_db: ChatDatabase | None = None,
     chat_service: FloriCareChatService | None = None,
     translator_service: ReportTranslatorService | None = None,
+    weather_service: OpenMeteoWeatherService | None = None,
 ) -> Flask:
     load_dotenv(Path(__file__).resolve().parent / ".env", override=True)
 
@@ -636,6 +755,7 @@ def create_app(
     active_chat_db = chat_db or ChatDatabase()
     active_chat_ai = chat_service or FloriCareChatService(catalog=active_catalog)
     active_translator = translator_service or ReportTranslatorService()
+    active_weather = weather_service or OpenMeteoWeatherService()
 
     def _active_model_status() -> dict[str, Any]:
         if active_vision.is_configured:
@@ -880,13 +1000,16 @@ def create_app(
             processed.size_bytes / 1024.0,
         )
 
+        plant_label = (request.form.get("plant_label") or "").strip()[:80]
         if active_vision.is_configured:
             return _handle_gemini_prediction(
                 active_vision=active_vision,
                 active_catalog=active_catalog,
+                active_chat_db=active_chat_db,
                 selected_flower=selected_flower,
                 processed=processed,
                 request_start=request_start,
+                plant_label=plant_label,
             )
 
         rgb_image = processed.image
@@ -1016,7 +1139,18 @@ def create_app(
             ),
             model_severity=prediction.severity,
             image_metadata=processed.to_metadata(),
+            official_indian_portals=active_catalog.get_official_indian_portals(),
         )
+        try:
+            active_chat_db.save_scan_record(
+                report_payload=payload,
+                condition_id=str(disease_entry.get("id") or ""),
+                pil_image=processed.image,
+                checklist_total=_count_checklist_items(payload),
+                plant_label=plant_label,
+            )
+        except ChatDatabaseError as exc:
+            logger.warning("Failed to save local-model scan history: %s", exc)
         return jsonify(payload)
 
     @app.get("/api/chat/sessions")
@@ -1790,6 +1924,247 @@ def create_app(
                 "translated_report": merged_report,
             }
         )
+
+    # --- Brick 4: Scan History, Follow-up Compare & Open-Meteo Weather Proxy ---
+
+    def _all_known_slugs() -> set[str]:
+        slugs: set[str] = {"healthy", "inconclusive_or_other"}
+        for fname in active_catalog.supported_flowers():
+            allowed, _ = active_catalog.build_condition_lookup(fname)
+            slugs.update(allowed)
+        return slugs
+
+    @app.get("/api/scans")
+    def list_scan_history():
+        flower_param = (request.args.get("flower") or "all").strip().lower()
+        if flower_param not in {"all", "rose", "gerbera"}:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "UNSUPPORTED_FLOWER",
+                        "message": "Flower filter must be 'all', 'rose', or 'gerbera'.",
+                    }
+                ),
+                400,
+            )
+        try:
+            limit_val = int(request.args.get("limit") or 50)
+        except (TypeError, ValueError):
+            limit_val = 50
+        try:
+            scans = active_chat_db.list_scans(flower=flower_param, limit=limit_val)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to load scan history.",
+                    }
+                ),
+                500,
+            )
+        return jsonify({"success": True, "scans": scans})
+
+    @app.get("/api/scans/compare")
+    def compare_saved_scans():
+        from_id = (request.args.get("from") or "").strip()
+        to_id = (request.args.get("to") or "").strip()
+        if not from_id or not to_id:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_COMPARE_PARAMS",
+                        "message": "Both 'from' and 'to' scan report IDs are required.",
+                    }
+                ),
+                400,
+            )
+        if from_id == to_id:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "SAME_SCAN_COMPARE",
+                        "message": "Select two different scans to compare.",
+                    }
+                ),
+                400,
+            )
+        try:
+            comparison = active_chat_db.compare_scans(from_id, to_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to compare selected scans.",
+                    }
+                ),
+                500,
+            )
+        if comparison is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "SCAN_NOT_FOUND",
+                        "message": "One or both selected scans were not found.",
+                    }
+                ),
+                404,
+            )
+        return jsonify({"success": True, "comparison": comparison})
+
+    @app.get("/api/scans/<report_id>")
+    def get_saved_scan(report_id: str):
+        clean_id = report_id.strip()
+        try:
+            scan = active_chat_db.get_scan(clean_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to load saved scan report.",
+                    }
+                ),
+                500,
+            )
+        if scan is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "SCAN_NOT_FOUND",
+                        "message": "Saved scan report was not found.",
+                    }
+                ),
+                404,
+            )
+
+        known_slugs = _all_known_slugs()
+        if scan.get("report"):
+            scan["report"] = _sanitize_saved_report_snapshot(scan["report"], known_slugs)
+        return jsonify({"success": True, "scan": scan})
+
+    @app.get("/api/scans/<report_id>/thumbnail")
+    def get_saved_scan_thumbnail(report_id: str):
+        clean_id = report_id.strip()
+        try:
+            thumb_path = active_chat_db.get_scan_thumbnail_path(clean_id)
+        except ChatDatabaseError:
+            return jsonify({"success": False, "error_code": "DATABASE_ERROR"}), 500
+        if thumb_path is None:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "THUMBNAIL_NOT_FOUND",
+                        "message": "Scan thumbnail not found.",
+                    }
+                ),
+                404,
+            )
+        resp = send_file(thumb_path, mimetype="image/jpeg")
+        resp.headers["Cache-Control"] = "public, max-age=86400"
+        return resp
+
+    @app.delete("/api/scans/<report_id>")
+    def delete_saved_scan(report_id: str):
+        clean_id = report_id.strip()
+        try:
+            deleted = active_chat_db.delete_scan(clean_id)
+        except ChatDatabaseError:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "DATABASE_ERROR",
+                        "message": "Unable to delete saved scan.",
+                    }
+                ),
+                500,
+            )
+        if not deleted:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "SCAN_NOT_FOUND",
+                        "message": "Saved scan was not found.",
+                    }
+                ),
+                404,
+            )
+        return jsonify({"success": True, "deleted": True, "report_id": clean_id})
+
+    @app.get("/api/weather/geocode")
+    def geocode_weather_city():
+        query = (request.args.get("q") or "").strip()
+        try:
+            result = active_weather.geocode_city(query)
+        except ValueError as exc:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_CITY_QUERY",
+                        "message": str(exc),
+                    }
+                ),
+                400,
+            )
+        except WeatherServiceError as exc:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "unavailable": True,
+                        "error_code": "WEATHER_UNAVAILABLE",
+                        "message": str(exc),
+                    }
+                ),
+                503,
+            )
+        return jsonify(result)
+
+    @app.get("/api/weather/spray-window")
+    def get_weather_spray_window():
+        raw_lat = (request.args.get("lat") or "").strip()
+        raw_lon = (request.args.get("lon") or "").strip()
+        try:
+            lat = float(raw_lat)
+            lon = float(raw_lon)
+            forecast = active_weather.get_spray_window(lat, lon)
+        except (TypeError, ValueError):
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "error_code": "INVALID_COORDINATES",
+                        "message": "Valid 'lat' and 'lon' query parameters are required.",
+                    }
+                ),
+                400,
+            )
+        except WeatherServiceError as exc:
+            return (
+                jsonify(
+                    {
+                        "success": False,
+                        "unavailable": True,
+                        "error_code": "WEATHER_UNAVAILABLE",
+                        "message": str(exc),
+                    }
+                ),
+                503,
+            )
+        return jsonify(forecast)
 
     return app
 

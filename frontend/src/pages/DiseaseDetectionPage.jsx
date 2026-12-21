@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import DiseaseChatWidget from '../components/disease/DiseaseChatWidget'
 import DiseaseResultsView from '../components/disease/DiseaseResultsView'
 import ImageUploadPanel from '../components/disease/ImageUploadPanel'
@@ -9,6 +9,7 @@ import { getFlowerById } from '../data/flowers'
 import {
   fetchApiHealth,
   fetchDiseaseInfo,
+  fetchSavedScan,
   fetchSupportedDiseases,
   predictPlantDisease,
 } from '../services/diseaseApi'
@@ -16,8 +17,15 @@ import './DiseaseDetectionPage.css'
 
 function DiseaseDetectionContent({ flower }) {
   const { language, t } = useLanguage()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const savedReportId = (searchParams.get('reportId') || '').trim()
+
   const [selectedFile, setSelectedFile] = useState(null)
   const [previewUrl, setPreviewUrl] = useState('')
+  const [savedThumbnailUrl, setSavedThumbnailUrl] = useState('')
+  const [loadedSavedId, setLoadedSavedId] = useState(null)
+  const isLoadingSavedReport = Boolean(savedReportId && loadedSavedId !== savedReportId)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
   const [predictionResult, setPredictionResult] = useState(null)
   const [translatedReports, setTranslatedReports] = useState({})
@@ -35,8 +43,40 @@ function DiseaseDetectionContent({ flower }) {
   const flowerLower = language === 'en' ? flowerName.toLowerCase() : flowerName
 
   useEffect(() => {
+    if (!savedReportId) {
+      return undefined
+    }
+    let active = true
+    fetchSavedScan(savedReportId)
+      .then((data) => {
+        if (!active) return
+        const scan = data.scan
+        if (scan?.report) {
+          setPredictionResult(scan.report)
+          setSavedThumbnailUrl(scan.thumbnail_url || '')
+          setTranslatedReports({})
+          setErrorInfo(null)
+        } else {
+          setErrorInfo({ code: 'SCAN_NOT_FOUND', message: '' })
+        }
+        setLoadedSavedId(savedReportId)
+      })
+      .catch((err) => {
+        if (!active) return
+        setErrorInfo({
+          code: err.code || 'SCAN_NOT_FOUND',
+          message: err.message,
+        })
+        setLoadedSavedId(savedReportId)
+      })
     return () => {
-      if (previewUrl) {
+      active = false
+    }
+  }, [savedReportId])
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl && previewUrl.startsWith('blob:')) {
         URL.revokeObjectURL(previewUrl)
       }
     }
@@ -90,23 +130,28 @@ function DiseaseDetectionContent({ flower }) {
   }, [flower.id, language])
 
   const handleSelectFile = (file) => {
-    if (previewUrl) {
+    if (previewUrl && previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(previewUrl)
     }
     setSelectedFile(file)
     setPreviewUrl(URL.createObjectURL(file))
+    setSavedThumbnailUrl('')
     setErrorInfo(null)
     setPredictionResult(null)
     setTranslatedReports({})
     setActiveReportLang(null)
+    if (savedReportId) {
+      navigate(`/flower/${flower.id}/disease-detection`, { replace: true })
+    }
   }
 
   const handleRemoveFile = () => {
-    if (previewUrl) {
+    if (previewUrl && previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(previewUrl)
     }
     setSelectedFile(null)
     setPreviewUrl('')
+    setSavedThumbnailUrl('')
     setErrorInfo(null)
   }
 
@@ -115,6 +160,9 @@ function DiseaseDetectionContent({ flower }) {
     setPredictionResult(null)
     setTranslatedReports({})
     setActiveReportLang(null)
+    if (savedReportId) {
+      navigate(`/flower/${flower.id}/disease-detection`, { replace: true })
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -238,7 +286,11 @@ function DiseaseDetectionContent({ flower }) {
           </p>
         </header>
 
-        {predictionResult ? (
+        {isLoadingSavedReport && !predictionResult ? (
+          <div className="catalog-preview" role="status">
+            <p className="catalog-preview__desc">{t('history.loadingScanBanner')}</p>
+          </div>
+        ) : predictionResult ? (
           (() => {
             const currentReportLang = activeReportLang || language
             return (
@@ -249,7 +301,7 @@ function DiseaseDetectionContent({ flower }) {
                     `${predictionResult.flower}-${predictionResult.disease}`
                   }
                   result={predictionResult}
-                  previewUrl={previewUrl}
+                  previewUrl={previewUrl || savedThumbnailUrl}
                   modelFramework={modelStatus?.framework}
                   initialLanguage={currentReportLang}
                   onReportLanguageChange={setActiveReportLang}

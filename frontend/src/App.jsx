@@ -4,6 +4,7 @@ import Footer from './components/Footer'
 import Navbar from './components/Navbar'
 import { LanguageProvider } from './context/LanguageContext'
 import DiseaseDetectionPage from './pages/DiseaseDetectionPage'
+import HistoryPage from './pages/HistoryPage'
 import LandingPage from './pages/LandingPage'
 import ServicePlaceholderPage from './pages/ServicePlaceholderPage'
 import ServiceSelectionPage from './pages/ServiceSelectionPage'
@@ -37,6 +38,7 @@ export default function App() {
             path="/flower/:flowerId/disease-detection"
             element={<DiseaseDetectionPage />}
           />
+          <Route path="/history" element={<HistoryPage />} />
           <Route path="*" element={<LandingPage />} />
         </Routes>
         <Footer />

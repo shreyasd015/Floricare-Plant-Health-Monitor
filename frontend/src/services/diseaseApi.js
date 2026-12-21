@@ -502,3 +502,140 @@ export async function deleteTreatmentLog(logId) {
     )
   }
 }
+
+export async function fetchScanHistory({ flower = 'all', limit = 50 } = {}) {
+  const params = new URLSearchParams()
+  if (flower) params.set('flower', flower)
+  if (limit) params.set('limit', String(limit))
+  try {
+    const response = await fetch(buildUrl(`/api/scans?${params.toString()}`))
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to load saved scan history.',
+        { code: data?.error_code || 'HISTORY_LOAD_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while loading scan history.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function fetchSavedScan(reportId) {
+  try {
+    const response = await fetch(
+      buildUrl(`/api/scans/${encodeURIComponent(reportId)}`),
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to open saved scan report.',
+        { code: data?.error_code || 'SCAN_NOT_FOUND', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while opening saved scan.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function deleteSavedScan(reportId) {
+  try {
+    const response = await fetch(
+      buildUrl(`/api/scans/${encodeURIComponent(reportId)}`),
+      { method: 'DELETE' },
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to delete saved scan.',
+        { code: data?.error_code || 'SCAN_DELETE_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while deleting saved scan.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function compareSavedScans(fromId, toId) {
+  const params = new URLSearchParams({ from: fromId, to: toId })
+  try {
+    const response = await fetch(
+      buildUrl(`/api/scans/compare?${params.toString()}`),
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to compare selected scans.',
+        { code: data?.error_code || 'COMPARE_ERROR', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Unable to reach the backend while comparing scans.',
+      { code: 'NETWORK_ERROR', status: 0 },
+    )
+  }
+}
+
+export async function searchWeatherCity(query) {
+  const params = new URLSearchParams({ q: query })
+  try {
+    const response = await fetch(
+      buildUrl(`/api/weather/geocode?${params.toString()}`),
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to search city weather.',
+        { code: data?.error_code || 'WEATHER_UNAVAILABLE', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Live local weather is currently unavailable.',
+      { code: 'WEATHER_UNAVAILABLE', status: 0 },
+    )
+  }
+}
+
+export async function fetchSprayWindow({ lat, lon }) {
+  const params = new URLSearchParams({ lat: String(lat), lon: String(lon) })
+  try {
+    const response = await fetch(
+      buildUrl(`/api/weather/spray-window?${params.toString()}`),
+    )
+    const data = await parseJsonSafe(response)
+    if (!response.ok || !data?.success) {
+      throw new ApiRequestError(
+        data?.message || 'Unable to load live spray-window forecast.',
+        { code: data?.error_code || 'WEATHER_UNAVAILABLE', status: response.status, payload: data },
+      )
+    }
+    return data
+  } catch (error) {
+    if (error instanceof ApiRequestError) throw error
+    throw new ApiRequestError(
+      'Live local weather is currently unavailable.',
+      { code: 'WEATHER_UNAVAILABLE', status: 0 },
+    )
+  }
+}

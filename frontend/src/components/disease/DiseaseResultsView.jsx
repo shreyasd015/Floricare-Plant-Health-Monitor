@@ -1963,6 +1963,7 @@ export default function DiseaseResultsView({
               <TreatmentPlaybook
                 key={`${result.report_id || 'demo'}-${flowerKey}-${result.disease || ''}`}
                 labels={labels}
+                reportLanguage={reportLang}
                 flowerKey={flowerKey}
                 displayFlower={flowerDisplay}
                 displayDisease={activeResult.disease || result.disease}

@@ -10,6 +10,7 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   CheckDotIcon,
+  CloudSunIcon,
   CopyIcon,
   ExternalLinkIcon,
   LeafIcon,
@@ -20,6 +21,7 @@ import {
   SunIcon,
   WindIcon,
 } from '../Icons'
+import SprayWindowWidget from '../weather/SprayWindowWidget'
 import './TreatmentPlaybook.css'
 
 const SINGLE_SITE_FRAC_GROUPS = new Set(['1', '3', '11'])
@@ -48,6 +50,7 @@ function resolveBioProfileKey(bio, englishBio = null) {
 
 export default function TreatmentPlaybook({
   labels,
+  reportLanguage = null,
   flowerKey,
   displayFlower,
   displayDisease,
@@ -958,6 +961,21 @@ export default function TreatmentPlaybook({
                       <span>{playbookLabels.sprayRotationChip}</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className={`step3-action-pill ${
+                      openStep3Tool === 'weather' ? 'is-active' : ''
+                    }`}
+                    aria-expanded={openStep3Tool === 'weather'}
+                    onClick={() =>
+                      setOpenStep3Tool((prev) =>
+                        prev === 'weather' ? null : 'weather',
+                      )
+                    }
+                  >
+                    <CloudSunIcon size={14} />
+                    <span>{playbookLabels.sprayWindowChip}</span>
+                  </button>
                 </div>
 
                 {onJumpToOverviewPortals && (
@@ -1093,6 +1111,10 @@ export default function TreatmentPlaybook({
                     {labels.treatment.multiSiteLowRiskNote}
                   </p>
                 </div>
+              )}
+
+              {openStep3Tool === 'weather' && (
+                <SprayWindowWidget compact language={reportLanguage} />
               )}
 
               {!showAllSteps && (
